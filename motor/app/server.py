@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nucleo  # noqa: E402
 
 WEB = os.path.join(nucleo.APP_DIR, 'web')
-VERSION = '1.2'
+VERSION = '1.3'
 
 
 # ----------------------------------------------------------------- trabajos en segundo plano
@@ -97,7 +97,10 @@ def proyecto_para_web(nombre):
         a['proxy'] = os.path.exists(nucleo.ruta_proxy(p, a)) or bool(a.get('lrv'))
         a['existe'] = os.path.exists(nucleo.ruta_real(a['ruta']))
     p['base_dir'] = nucleo.BASE_DIR
-    p['carpetas_abs'] = {k: nucleo.ruta_real(v) if v else None for k, v in p['carpetas'].items()}
+    p['ref'] = nucleo.cam_ref(p)
+    p['tiene_marca'] = {f: os.path.exists(nucleo.ruta_marca(p, f)) for f in ('h', 'v')}
+    p['tiene_logo'] = os.path.exists(os.path.join(nucleo.dir_proyecto(nombre), 'marca', 'logo.png'))
+    p['hay_fuente'] = bool(nucleo._fuente_texto())
     return p
 
 
@@ -200,6 +203,11 @@ class Manejador(BaseHTTPRequestHandler):
                 if not a:
                     return self._error('archivo desconocido', 404)
                 return self._archivo(nucleo.fuente_revision(p, a), 'video/mp4')
+            if ruta.startswith('/marca/'):
+                _, _, nombre, f = ruta.split('/', 3)
+                if f not in ('logo.png', 'superpuesto_h.png', 'superpuesto_v.png'):
+                    return self._error('no', 404)
+                return self._archivo(os.path.join(nucleo.dir_proyecto(nombre), 'marca', f), 'image/png')
             if ruta.startswith('/narr/'):
                 _, _, nombre, mid = ruta.split('/', 3)
                 p = nucleo.cargar(nombre)
@@ -211,6 +219,9 @@ class Manejador(BaseHTTPRequestHandler):
                 return self._json({'proyectos': nucleo.listar_proyectos(), 'base': nucleo.BASE_DIR})
             if ruta == '/api/proyecto':
                 return self._json(proyecto_para_web(q['p']))
+            if ruta == '/api/recopilatorio':
+                p = nucleo.cargar(q['p'])
+                return self._json({'clips': nucleo.momentos_de_marcas(p, q['tipo'])})
             if ruta == '/api/config':
                 c = nucleo.config()
                 return self._json({'paletas': c['paletas'], 'version': VERSION, 'feedback_url': c.get('feedback_url'), 'web_proyecto': c.get('web_proyecto')})
@@ -248,9 +259,26 @@ class Manejador(BaseHTTPRequestHandler):
         try:
             if ruta == '/api/narracion':
                 return self._narracion(q['p'], q['m'], self._leer_cuerpo())
+            if ruta == '/api/marca_archivo':
+                # imagenes de la marca: logo original y superpuestos ya compuestos (h / v)
+                que = q['que']
+                if que not in ('logo', 'superpuesto_h', 'superpuesto_v'):
+                    return self._error('archivo no permitido')
+                d = os.path.join(nucleo.dir_proyecto(q['p']), 'marca')
+                os.makedirs(d, exist_ok=True)
+                cuerpo = self._leer_cuerpo()
+                if len(cuerpo) > 20 * 1024 * 1024:
+                    return self._error('Imagen demasiado grande (máx. 20 MB)')
+                with open(os.path.join(d, que + '.png'), 'wb') as f:
+                    f.write(cuerpo)
+                return self._json({'ok': True})
             datos = json.loads(self._leer_cuerpo() or b'{}')
             if ruta == '/api/proyectos':
-                p = nucleo.crear_proyecto(datos.get('nombre', ''), datos.get('gopro'), datos.get('runcam'))
+                cams = datos.get('camaras')
+                if cams is None:   # formato antiguo
+                    cams = [{'nombre': 'Cuerpo', 'tipo': 'cuerpo', 'carpeta': datos.get('gopro')},
+                            {'nombre': 'Mira', 'tipo': 'mira', 'carpeta': datos.get('runcam')}]
+                p = nucleo.crear_proyecto(datos.get('nombre', ''), cams)
                 return self._json({'ok': True, 'nombre': p['nombre']})
             if ruta == '/api/analizar':
                 nombre = q['p']
@@ -272,10 +300,32 @@ class Manejador(BaseHTTPRequestHandler):
                             a['sync'] = dict(a.get('sync') or {}, metodo='manual')
                 if 'ajustes' in datos:
                     p['ajustes'].update(datos['ajustes'])
+                if 'marcas' in datos:
+                    p['marcas'] = datos['marcas']
+                if 'marca' in datos:
+                    p['marca'].update(datos['marca'])
+                if 'camaras' in datos:   # activar/desactivar, renombrar, cambiar tipo
+                    for c in p['camaras']:
+                        nuevo = datos['camaras'].get(c['id'])
+                        if nuevo:
+                            for k in ('activa', 'nombre', 'tipo', 'sync'):
+                                if k in nuevo:
+                                    c[k] = nuevo[k]
+                            if c.get('tipo') not in nucleo.TIPOS_CAMARA:
+                                c['tipo'] = 'otra'
+                            c['sync'] = 'hora' if c.get('sync') == 'hora' else 'auto'
+                            c['nombre'] = str(c.get('nombre') or c['id'])[:30]
+                    if not any(c.get('activa', True) for c in p['camaras']):
+                        return self._error('Deja al menos una cámara activada')
                 nucleo.guardar(p)
                 return self._json({'ok': True})
             if ruta == '/api/recalcular_camaras':
                 p = nucleo.cargar(q['p'])
+                if datos.get('todos'):
+                    for m in p['momentos']:
+                        m['camaras'] = nucleo.camaras_auto(p, m)
+                    nucleo.guardar(p)
+                    return self._json({'momentos': p['momentos']})
                 for m in p['momentos']:
                     if m['id'] == datos.get('id'):
                         m['camaras'] = nucleo.camaras_auto(p, m)

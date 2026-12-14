@@ -1,6 +1,6 @@
-# Editor de Gameplays · RunCam (mira) + cámara de cuerpo (GoPro o DJI)
+# Editor de Gameplays de Airsoft
 
-Herramienta portátil para montar gameplays con las dos cámaras sincronizadas. Vive en el disco duro externo y funciona en cualquier PC con Windows 10 u 11 sin instalar nada.
+Herramienta portátil para montar gameplays con tus cámaras sincronizadas (de 1 a 4: casco o cuerpo como GoPro o DJI, mira como la RunCam Scope Cam, u otras). Vive en el disco duro externo y funciona en cualquier PC con Windows 10 u 11 sin instalar nada.
 
 ## 1. Instalarlo (una sola vez)
 
@@ -16,32 +16,35 @@ Funciona igual en el PC de casa que en el portátil aunque el disco cambie de le
 ## 2. Uso normal
 
 1. Doble clic en **`ABRIR_EDITOR.bat`**. Se abre una ventana negra (**no la cierres** mientras editas) y el editor sale en el navegador.
-2. **Nueva partida**: ponle nombre y elige la carpeta de la cámara de cuerpo (GoPro o DJI) y la de la RunCam. Pulsa *Crear y analizar*. Si copiaste también los `.LRF` (DJI) o `.LRV` (GoPro) junto a los MP4, el análisis es muchísimo más rápido.
+2. **Nueva partida**: ponle nombre y elige la carpeta de cada cámara que usaste. Vienen dos filas (cuerpo y mira); si solo tienes una cámara deja la otra vacía, y con «+ Añadir otra cámara» llegas a 4. En cada una eliges el tipo (cuerpo/casco, mira/réplica u otra) y cómo sincronizarla: **Sonido + hora** (recomendado) o **Solo hora** (para una cámara sin sonido útil). Pulsa *Crear y analizar*. Si copiaste también los `.LRF` (DJI) o `.LRV` (GoPro) junto a los MP4, el análisis es muchísimo más rápido.
 3. El análisis lee todos los vídeos **una vez** (hazlo en el PC de casa, que es más rápido):
    - crea copias ligeras para revisar fluido (los originales no se tocan),
-   - sincroniza las dos cámaras **por el sonido de los disparos** (da igual que los relojes vayan mal),
-   - busca ráfagas de disparos, gritos y tramos con acción, y te propone **momentos**.
+   - sincroniza las cámaras **por el sonido de los disparos** (da igual que los relojes vayan mal),
+   - parte toda la partida en **fragmentos**: 🔥 alta y ⚡ media (ráfagas, disparos, gritos) y 🌿 tranquilos (el resto, en trozos cortos).
    Si lo cancelas o se desenchufa el disco, al volver a analizar sigue donde lo dejó.
-4. **Revisar**: pulsa *Enter* para ver el momento, **A** para aceptarlo o **X** para descartarlo, y pasa solo al siguiente. Ordena «por intensidad» para ver primero lo más movido.
-5. Ajusta lo que quieras (teclas abajo). La cámara cambia sola: GoPro por defecto y la mira de la RunCam un poco antes de cada ráfaga.
-6. **🎨 Color**: elige una paleta con un clic (Vivo, Táctico, Cine, Cálido, Frío, Desaturado, B/N, Visión nocturna) y la viñeta si quieres.
-7. **R · Narrar**: graba tu voz encima del momento con tu micro. La primera vez te pregunta qué micro usar. **Usa cascos.** Si te equivocas, vuelve a pulsar R y se queda la última toma.
-8. **⬇ Exportar**: montaje horizontal (YouTube), montaje vertical (mira arriba y GoPro abajo) y/o cada momento suelto en vertical para Shorts y Reels. Sale en `EditorGameplay\proyectos\<partida>\exportados`.
+4. **Revisar**: empieza con el filtro **🔥 Con acción** (o «Lo mejor»). Pulsa *Enter* para ver el fragmento, **A** para aceptarlo o **X** para descartarlo, y pasa solo al siguiente. Cuando acabes, repasa «🌿 Tranquilos» si quieres.
+5. **Marcas**: mientras ves, pulsa **K** en cada kill, **F** en un momento divertido y **E** en uno épico (otra vez en el mismo sitio = quitar). Están en la pestaña *Marcas*.
+6. Ajusta lo que quieras (teclas abajo). La cámara cambia sola: la de cuerpo por defecto y la mira un poco antes de cada ráfaga.
+7. **🎨 Color**: elige una paleta con un clic (Vivo, Táctico, Cine, Cálido, Frío, Desaturado, B/N, Visión nocturna) y la viñeta si quieres.
+8. **🏷 Nombre y logo**: escribe tu nombre de operador, sube tu logo (mejor PNG con fondo transparente) y arrástralos donde quieras. Ves cómo queda en horizontal y en vertical.
+9. **R · Narrar**: graba tu voz encima del fragmento con tu micro. La primera vez te pregunta qué micro usar. **Usa cascos.** Si te equivocas, vuelve a pulsar R y se queda la última toma.
+10. **⬇ Exportar**: vídeo largo horizontal (YouTube) o vertical, cada momento como clip corto vertical (TikTok, Reels, Shorts) y **recopilatorios** de tus marcas (kills, divertidos, épicos). El vertical puede ser *mira arriba + cuerpo abajo*, *imagen entera con fondo desenfocado* o *recorte al centro*. Sale en `EditorGameplay\proyectos\<partida>\exportados`.
 
 ## 3. Teclas
 
 | Tecla | Qué hace |
 |---|---|
 | Espacio | Reproducir / pausa |
-| Enter | Repetir el momento desde el principio |
+| Enter | Repetir el fragmento desde el principio |
 | A / X / P | Aceptar / descartar / volver a pendiente |
 | ↓ o N · ↑ | Momento siguiente / anterior |
 | ← → | ±1 s (con Mayús ±5 s) · J / L: ±10 s |
 | , . | Fotograma a fotograma (con Mayús ±0,1 s) |
 | I / O | Entrada / salida del momento (o arrastra los bordes blancos de la barra) |
-| 1 / 2 | Desde aquí: GoPro / Mira |
+| 1 2 3 4 | Desde aquí se ve esa cámara (el número del botón) |
 | Supr | Borrar el cambio de cámara más cercano |
-| B | Ver las dos cámaras grandes (comprobar la sincronía) |
+| B | Ver todas las cámaras a la vez (comprobar la sincronía) |
+| K / F / E | Marcar kill / momento divertido / momento épico |
 | M | Crear un momento nuevo donde estás |
 | C | Dividir el momento en el cabezal |
 | R | Grabar narración (Mayús+R: cambiar de micro) |
@@ -54,7 +57,8 @@ Funciona igual en el PC de casa que en el portátil aunque el disco cambie de le
 - **Windows dice «Hay un problema con esta unidad»** o el editor avisa de que no puede escribir: cierra el editor, Explorador → clic derecho en el disco → Propiedades → Herramientas → Comprobar → Reparar. Expulsa siempre el disco con seguridad antes de desenchufarlo. Si se repite, cambia de puerto USB o de cable.
 - **Algún vídeo dañado**: al final del análisis te dice cuáles. El resto se puede editar igual. Tras reparar el disco, *🔍 Detección → Reanalizar vídeos* vuelve a intentar solo los que fallaron.
 
-- **Una mira no encaja** (lo ves con B · Ambas en un disparo): botón *⏱ Sincronía*, pulsa *ver* y muévela con los botones (1f = un fotograma).
+- **Una cámara no encaja** (lo ves con B · Todas en un disparo): botón *🎥 Cámaras*, pulsa *ver* y muévela con los botones (1f = un fotograma). Si una cámara no tiene sonido útil, cámbiala a «Solo hora».
+- **No quiero una cámara en el montaje**: *🎥 Cámaras* → quita «usar» → *Aplicar*. Sus vídeos no se borran y puedes volver a activarla.
 - **Detecta poco o demasiado**: botón *🔍 Detección*, sube o baja la sensibilidad y *Detectar de nuevo* (tarda segundos y respeta lo que ya revisaste).
 - **Moví los vídeos de carpeta**: crea una partida nueva apuntando a la carpeta nueva.
 - **El portátil va lento al revisar**: es normal la primera vez si las copias no están hechas. Analiza en el PC de casa.

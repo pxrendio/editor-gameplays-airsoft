@@ -10,7 +10,7 @@
 
 <!-- ============ INICIO ============ -->
 <section id="inicio">
-  <h1>🎯 Editor de Gameplays <small>RunCam + GoPro/DJI · v<span id="version"></span></small></h1>
+  <h1>🎯 Editor de Gameplays <small>GoPro · DJI · RunCam · v<span id="version"></span></small></h1>
   <div class="cols">
     <div class="caja">
       <h2>Proyectos</h2>
@@ -19,12 +19,9 @@
     <div class="caja">
       <h2>Nueva partida</h2>
       <label>Nombre<input id="np-nombre" placeholder="Partida 13-dic Campo X"></label>
-      <label>Carpeta de la cámara de cuerpo (GoPro o DJI)
-        <div class="fila"><input id="np-gopro" placeholder="(opcional)"><button data-elegir="np-gopro">Elegir…</button></div>
-      </label>
-      <label>Carpeta de la RunCam (mira)
-        <div class="fila"><input id="np-runcam" placeholder="(opcional)"><button data-elegir="np-runcam">Elegir…</button></div>
-      </label>
+      <p class="nota">Pon la carpeta de cada cámara que usaste. ¿Solo tienes una? Deja las demás vacías.</p>
+      <div id="np-camaras"></div>
+      <button id="np-mas" class="discreto">+ Añadir otra cámara</button>
       <button id="np-crear" class="principal">Crear y analizar</button>
       <p class="nota">¿Algo falla o tienes una idea? <a id="link-opinion" target="_blank">Cuéntalo aquí</a>.</p>
       <p class="nota">Los vídeos originales no se copian ni se modifican. Lo que crea el editor (copias de revisión, análisis, exportados) se guarda en <code>EditorGameplay\proyectos</code>.</p>
@@ -41,7 +38,8 @@
     <span class="hueco"></span>
     <button id="btn-montaje" title="Reproduce seguidos los momentos aceptados (V)">▶ Ver montaje</button>
     <button id="btn-color">🎨 Color</button>
-    <button id="btn-sync">⏱ Sincronía</button>
+    <button id="btn-marca" title="Tu nombre de operador y tu logo encima del vídeo">🏷 Nombre y logo</button>
+    <button id="btn-sync">🎥 Cámaras</button>
     <button id="btn-reanalizar">🔍 Detección</button>
     <button id="btn-exportar" class="principal">⬇ Exportar</button>
     <button id="btn-ayuda" title="Teclas (H)">⌨ Teclas</button>
@@ -50,25 +48,39 @@
 
   <div id="cuerpo">
     <aside id="panel-momentos">
-      <div class="filtros">
-        <button data-filtro="todos" class="activo">Todos</button>
-        <button data-filtro="pendiente">Pendientes</button>
-        <button data-filtro="si">Aceptados</button>
-        <button data-filtro="no">Descartados</button>
+      <div class="pestanas">
+        <button data-pest="momentos" class="activo">Fragmentos</button>
+        <button data-pest="marcas">Marcas <span id="n-marcas"></span></button>
       </div>
-      <div class="orden">Orden:
-        <select id="orden"><option value="tiempo">por tiempo</option><option value="puntuacion">por intensidad</option></select>
+      <div id="pest-momentos">
+        <div class="filtros" id="f-intensidad">
+          <button data-int="accion" class="activo" title="Momentos con disparos o gritos">🔥 Con acción</button>
+          <button data-int="alta" title="Lo más intenso">Lo mejor</button>
+          <button data-int="baja" title="El resto de la partida, en trozos">🌿 Tranquilos</button>
+          <button data-int="todas">Toda la partida</button>
+        </div>
+        <div class="filtros" id="f-estado">
+          <button data-filtro="todos" class="activo">Todos</button>
+          <button data-filtro="pendiente">Por revisar</button>
+          <button data-filtro="si">Aceptados</button>
+          <button data-filtro="no">Descartados</button>
+        </div>
+        <div class="orden">Orden:
+          <select id="orden"><option value="tiempo">por tiempo</option><option value="puntuacion">más intensos primero</option></select>
+        </div>
+        <div id="lista-momentos"></div>
       </div>
-      <div id="lista-momentos"></div>
+      <div id="pest-marcas" hidden>
+        <p class="nota" style="padding:0 10px">Marca mientras ves: <b>K</b> kill · <b>F</b> divertido · <b>E</b> épico. Al exportar puedes sacar un recopilatorio de cada tipo.</p>
+        <div id="lista-marcas"></div>
+      </div>
     </aside>
 
     <main>
       <div id="visor">
-        <video id="vid-gopro" class="grande" playsinline preload="auto"></video>
-        <video id="vid-runcam" class="pequeno" playsinline preload="auto" muted></video>
+        <div id="videos"></div>
         <audio id="aud-narr" preload="auto"></audio>
-        <div id="etq-grande" class="etq"></div>
-        <div id="etq-pequeno" class="etq"></div>
+        <img id="marca-prev" alt="" hidden>
         <div id="sin-video">Sin vídeo en este instante</div>
         <div id="vineta"></div>
         <div id="aviso-fin" hidden>Fin del momento · <b>A</b> aceptar · <b>X</b> descartar · <b>Enter</b> repetir</div>
@@ -80,9 +92,8 @@
         <button id="btn-play" title="Espacio">▶</button>
         <span id="reloj">0:00.0</span>
         <span class="sep"></span>
-        <button data-cam="gopro" title="1: cámara de cuerpo desde aquí">1 · Cuerpo</button>
-        <button data-cam="runcam" title="2: Mira desde aquí">2 · Mira</button>
-        <button id="btn-ambas" title="B: ver las dos grandes">B · Ambas</button>
+        <span id="botones-cam"></span>
+        <button id="btn-ambas" title="B: ver todas las cámaras a la vez">B · Todas</button>
         <span class="sep"></span>
         <button id="btn-in" title="I">I · Entrada</button>
         <button id="btn-out" title="O">O · Salida</button>
@@ -90,6 +101,10 @@
         <button id="btn-si" class="si" title="A">A · Aceptar</button>
         <button id="btn-no" class="no" title="X">X · Descartar</button>
         <button id="btn-narrar" title="R">R · Narrar</button>
+        <span class="sep"></span>
+        <button data-marca="kill" title="K: marcar kill aquí">💀 K</button>
+        <button data-marca="risa" title="F: marcar momento divertido aquí">😂 F</button>
+        <button data-marca="epico" title="E: marcar momento épico aquí">⭐ E</button>
         <span class="hueco"></span>
         <label class="mini">Vol <input id="vol" type="range" min="0" max="1" step="0.05" value="1"></label>
         <label class="mini"><input id="auto-siguiente" type="checkbox" checked> seguir al siguiente</label>

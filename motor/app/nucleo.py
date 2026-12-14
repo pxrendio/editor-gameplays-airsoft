@@ -152,38 +152,73 @@ def config():
 
 def ajustes_defecto():
     a = dict(config()['deteccion_por_defecto'])
-    a.update({'paleta': 'natural', 'vineta': False})
+    a.update({'paleta': 'natural', 'vineta': False, 'marca_antes': 5.0, 'marca_despues': 3.0})
     return a
 
 
 AJUSTES_POR_DEFECTO = ajustes_defecto()
 
 
-def crear_proyecto(nombre, carpeta_gopro, carpeta_runcam):
+TIPOS_CAMARA = ('cuerpo', 'mira', 'otra')
+MAX_CAMARAS = 4
+MARCA_DEFECTO = {'activa': False, 'nombre': '', 'color': '#ffffff', 'tam': 0.045, 'x': 0.04, 'y': 0.93,
+                 'sombra': True, 'logo': None, 'logo_tam': 0.14, 'logo_x': 0.92, 'logo_y': 0.1, 'logo_opacidad': 0.9}
+
+
+def crear_proyecto(nombre, camaras_lista):
+    """camaras_lista: [{nombre, tipo (cuerpo/mira/otra), carpeta, sync (auto/hora)}]. Las que no tienen carpeta se ignoran."""
     nombre = nombre_seguro(nombre)
     d = dir_proyecto(nombre)
     if os.path.exists(ruta_json(nombre)):
         raise ValueError('Ya existe un proyecto con ese nombre')
-    for c in (carpeta_gopro, carpeta_runcam):
-        if c and not os.path.isdir(c):
-            raise ValueError('No existe la carpeta: %s' % c)
-    if not carpeta_gopro and not carpeta_runcam:
-        raise ValueError('Elige al menos una carpeta')
+    cams = []
+    for c in camaras_lista or []:
+        carpeta = (c.get('carpeta') or '').strip()
+        if not carpeta:
+            continue
+        if not os.path.isdir(carpeta):
+            raise ValueError('No existe la carpeta: %s' % carpeta)
+        tipo = c.get('tipo') if c.get('tipo') in TIPOS_CAMARA else 'otra'
+        cams.append({'id': 'c%d' % (len(cams) + 1), 'nombre': (c.get('nombre') or 'Cámara %d' % (len(cams) + 1)).strip()[:30],
+                     'tipo': tipo, 'carpeta': ruta_guardable(carpeta), 'activa': True,
+                     'sync': 'hora' if c.get('sync') == 'hora' else 'auto'})
+    if not cams:
+        raise ValueError('Elige la carpeta de al menos una cámara')
+    if len(cams) > MAX_CAMARAS:
+        raise ValueError('Como máximo %d cámaras' % MAX_CAMARAS)
     os.makedirs(d, exist_ok=True)
     p = {
-        'version': 1, 'nombre': nombre,
+        'version': 2, 'nombre': nombre,
         'creado': datetime.now().strftime('%Y-%m-%d %H:%M'),
-        'carpetas': {'gopro': ruta_guardable(carpeta_gopro) if carpeta_gopro else None,
-                     'runcam': ruta_guardable(carpeta_runcam) if carpeta_runcam else None},
-        'estado': 'nuevo', 'archivos': [], 'momentos': [], 'duracion': 0,
-        'ajustes': ajustes_defecto(),
+        'camaras': cams, 'estado': 'nuevo', 'archivos': [], 'momentos': [], 'marcas': [],
+        'marca': dict(MARCA_DEFECTO), 'duracion': 0, 'ajustes': ajustes_defecto(),
     }
     escribir_json(ruta_json(nombre), p)
     return p
 
 
+def _migrar(p):
+    """Proyectos de la v1.x (solo 'gopro' y 'runcam') -> lista de camaras."""
+    if 'camaras' not in p:
+        car = p.get('carpetas') or {}
+        cams = []
+        usadas = {a['cam'] for a in p.get('archivos', [])}
+        if car.get('gopro') or 'gopro' in usadas:
+            cams.append({'id': 'gopro', 'nombre': 'Cuerpo', 'tipo': 'cuerpo', 'carpeta': car.get('gopro'), 'activa': True, 'sync': 'auto'})
+        if car.get('runcam') or 'runcam' in usadas:
+            cams.append({'id': 'runcam', 'nombre': 'Mira', 'tipo': 'mira', 'carpeta': car.get('runcam'), 'activa': True, 'sync': 'auto'})
+        p['camaras'] = cams
+    p.setdefault('marcas', [])
+    marca = dict(MARCA_DEFECTO)
+    marca.update(p.get('marca') or {})
+    p['marca'] = marca
+    for m in p.get('momentos', []):
+        m.setdefault('intensidad', 'alta' if m.get('tipo') == 'disparos' else 'media')
+    return p
+
+
 def cargar(nombre):
-    p = leer_json(ruta_json(nombre))
+    p = _migrar(leer_json(ruta_json(nombre)))
     for k, v in ajustes_defecto().items():
         p.setdefault('ajustes', {}).setdefault(k, v)
     return p
@@ -191,6 +226,39 @@ def cargar(nombre):
 
 def guardar(p):
     escribir_json(ruta_json(p['nombre']), p)
+
+
+# ----------------------------------------------------------------- camaras
+
+def camaras(p, solo_activas=False):
+    return [c for c in p.get('camaras', []) if c.get('activa', True) or not solo_activas]
+
+
+def camara(p, cid):
+    return next((c for c in p.get('camaras', []) if c['id'] == cid), None)
+
+
+def cam_activa(p, cid):
+    c = camara(p, cid)
+    return bool(c and c.get('activa', True))
+
+
+def cam_ref(p, solo_activas=True):
+    """Camara principal: la primera de cuerpo (manda el audio y es la base del montaje)."""
+    lista = camaras(p, solo_activas)
+    for c in lista:
+        if c['tipo'] == 'cuerpo':
+            return c['id']
+    return lista[0]['id'] if lista else None
+
+
+def ids_mira(p):
+    return [c['id'] for c in camaras(p, True) if c['tipo'] == 'mira']
+
+
+def archivos_cam(p, cid):
+    return sorted([a for a in p['archivos'] if a['cam'] == cid and a.get('t0') is not None and not a.get('error')],
+                  key=lambda a: a['t0'])
 
 
 # ----------------------------------------------------------------- escaneo
@@ -318,16 +386,17 @@ def _fecha_nombre(nombre_sin_ext):
 
 
 def escanear(p, avisar):
-    """Lista los videos de las dos carpetas. Conserva lo ya procesado."""
+    """Lista los videos de las carpetas de todas las camaras. Conserva lo ya procesado."""
     previos = {a['ruta']: a for a in p.get('archivos', [])}
     nuevos = []
     ilegibles = p['ilegibles'] = []
-    for cam in ('gopro', 'runcam'):
-        carpeta = ruta_real(p['carpetas'].get(cam))
+    for c in p['camaras']:
+        cid = c['id']
+        carpeta = ruta_real(c.get('carpeta'))
         if not carpeta:
             continue
         if not os.path.isdir(carpeta):
-            raise RuntimeError('No encuentro la carpeta de %s: %s (¿está enchufado el disco?)' % (cam, carpeta))
+            raise RuntimeError('No encuentro la carpeta de «%s»: %s (¿está enchufado el disco?)' % (c['nombre'], carpeta))
         rutas = []
         for raiz, _dirs, fs in os.walk(carpeta):
             for f in fs:
@@ -335,9 +404,9 @@ def escanear(p, avisar):
                     rutas.append(os.path.join(raiz, f))
         rutas.sort()
         for i, r in enumerate(rutas):
-            avisar('Leyendo %s (%d/%d)' % (os.path.basename(r), i + 1, len(rutas)), (i + 1) / max(1, len(rutas)))
+            avisar('%s: leyendo %s (%d/%d)' % (c['nombre'], os.path.basename(r), i + 1, len(rutas)), (i + 1) / max(1, len(rutas)))
             rg = ruta_guardable(r)
-            if rg in previos and previos[rg].get('tam') == os.path.getsize(r):
+            if rg in previos and previos[rg].get('tam') == os.path.getsize(r) and previos[rg]['cam'] == cid:
                 nuevos.append(previos[rg])
                 continue
             try:
@@ -349,14 +418,14 @@ def escanear(p, avisar):
             if not inf or inf['dur'] < 1:
                 continue
             base = os.path.splitext(os.path.basename(r))[0]
-            clave = _gopro_clave(base) if cam == 'gopro' else None
+            clave = _gopro_clave(base)
             lrv = _buscar_lrv(r)
             inf_lrv = _validar_ligera(lrv, inf['dur']) if lrv else None
             if not inf_lrv:
                 lrv = None
             if inf.get('creacion') is None:
                 inf['creacion'] = _fecha_nombre(base)
-            a = {'id': '%s_%03d' % (cam[0], len(nuevos)), 'cam': cam, 'ruta': rg,
+            a = {'id': None, 'cam': cid, 'ruta': rg,
                  'nombre': os.path.basename(r), 'grabacion': clave[0] if clave else None,
                  'capitulo': clave[1] if clave else None,
                  'lrv': ruta_guardable(lrv) if lrv else None,
@@ -364,15 +433,15 @@ def escanear(p, avisar):
                  't0': None, 'deriva': 0.0, 'sync': None}
             a.update(inf)
             nuevos.append(a)
-    # ids estables y unicos
-    usados = set()
+    # ids estables y unicos (los ya analizados conservan el suyo: su analisis se llama asi)
+    usados = {a['id'] for a in nuevos if a['id']}
     for a in nuevos:
-        if a['id'] in usados:
+        if not a['id']:
             k = 0
-            while '%s_%03d' % (a['cam'][0], k) in usados:
+            while '%s_%03d' % (a['cam'], k) in usados:
                 k += 1
-            a['id'] = '%s_%03d' % (a['cam'][0], k)
-        usados.add(a['id'])
+            a['id'] = '%s_%03d' % (a['cam'], k)
+            usados.add(a['id'])
     p['archivos'] = nuevos
     return p
 
@@ -595,69 +664,79 @@ def _cargar_feats(p, a, cache):
     return cache[a['id']]
 
 
+def _colocar_por_reloj(lista):
+    """Coloca los archivos de UNA camara usando su reloj y su numeracion (capitulos GoPro, cortes DJI)."""
+    if lista and all(a['grabacion'] is not None for a in lista):
+        lista.sort(key=lambda a: (a['grabacion'], a['capitulo'] or 0, a['nombre']))
+        por_numero = True
+    else:
+        lista.sort(key=lambda a: (a['creacion'] or 0, a['nombre']))
+        por_numero = False
+    t_fin = None
+    grab_prev = None
+    for a in lista:
+        if por_numero and a['grabacion'] == grab_prev and t_fin is not None:
+            a['t0'] = t_fin            # capitulos seguidos: sin hueco
+            a['sync'] = {'metodo': 'capitulo', 'confianza': 1}
+        else:
+            c = a['creacion']
+            if c is None or (t_fin is not None and c < t_fin - 3):
+                c = (t_fin or 0) + 2.0   # reloj ausente o hacia atras: se pone a continuacion
+                a['sync'] = {'metodo': 'orden', 'confianza': 0}
+            elif t_fin is not None and abs(c - t_fin) < 3.0:
+                c = t_fin                # archivo partido por la camara (DJI corta cada ~4 GB): va pegado
+                a['sync'] = {'metodo': 'capitulo', 'confianza': 0.9}
+            else:
+                a['sync'] = {'metodo': 'reloj', 'confianza': 0.5}
+            a['t0'] = c
+        a['deriva'] = 0.0
+        t_fin = a['t0'] + a['dur']
+        grab_prev = a['grabacion']
+
+
 def sincronizar(p, avisar):
-    arch = [a for a in p['archivos'] if not a.get('error')]
+    """La camara principal se coloca por su reloj; las demas se encajan contra ella por el sonido
+    (o por la hora, si el usuario lo eligio). Si otra camara demuestra que un archivo de la principal
+    esta mal colocado, se corrige y se repite."""
     for a in p['archivos']:
         if a.get('error'):
             a['t0'] = None
-    gop = [a for a in arch if a['cam'] == 'gopro']
-    run = [a for a in arch if a['cam'] == 'runcam']
+    validos = [a for a in p['archivos'] if not a.get('error')]
     cache = {}
-
-    def colocar_por_reloj(lista, ordenar_gopro):
-        if ordenar_gopro and all(a['grabacion'] is not None for a in lista):
-            lista.sort(key=lambda a: (a['grabacion'], a['capitulo'] or 0, a['nombre']))
-        else:
-            # DJI y otras: por hora de la camara (o por nombre si no hay hora)
-            lista.sort(key=lambda a: (a['creacion'] or 0, a['nombre']))
-        t_fin = None
-        grab_prev = None
-        for a in lista:
-            if ordenar_gopro and a['grabacion'] is not None and a['grabacion'] == grab_prev and t_fin is not None:
-                a['t0'] = t_fin            # capitulos seguidos: sin hueco
-                a['sync'] = {'metodo': 'capitulo', 'confianza': 1}
-            else:
-                c = a['creacion']
-                if c is None or (t_fin is not None and c < t_fin - 3):
-                    c = (t_fin or 0) + 2.0   # reloj ausente o hacia atras: se pone a continuacion
-                    a['sync'] = {'metodo': 'orden', 'confianza': 0}
-                elif t_fin is not None and abs(c - t_fin) < 3.0:
-                    c = t_fin                # archivo partido por la camara (DJI corta cada ~4 GB): va pegado
-                    a['sync'] = {'metodo': 'capitulo', 'confianza': 0.9}
-                else:
-                    a['sync'] = {'metodo': 'reloj', 'confianza': 0.5}
-                # GoPro: la hora de creacion suele ser el FINAL de la grabacion en algunos modelos;
-                # entre grabaciones solo importa el orden, la sincronia fina la da el audio.
-                a['t0'] = c
-            a['deriva'] = 0.0
-            t_fin = a['t0'] + a['dur']
-            grab_prev = a['grabacion']
-
-    if gop:
-        colocar_por_reloj(gop, True)
-        ref_lista = gop
-    else:
-        colocar_por_reloj(run, False)
-        ref_lista = run
-        run = []
-
-    if run:
-        for vuelta in range(3):
-            corr = _alinear_runcam(p, gop, run, cache, avisar)
-            if not corr:
+    ref = cam_ref(p, solo_activas=False)
+    por_cam = {c['id']: [a for a in validos if a['cam'] == c['id']] for c in p['camaras']}
+    ref_lista = por_cam.get(ref) or []
+    if not ref_lista:   # la principal no tiene videos: manda la primera que tenga
+        for c in p['camaras']:
+            if por_cam.get(c['id']):
+                ref, ref_lista = c['id'], por_cam[c['id']]
                 break
-            # mover los archivos del cuerpo mal colocados (y los capitulos pegados a ellos)
-            orden = sorted(gop, key=lambda x: x['t0'])
-            for gid, d in corr.items():
-                idx = next(i for i, x in enumerate(orden) if x['id'] == gid)
-                orden[idx]['t0'] -= d
-                orden[idx]['sync'] = {'metodo': 'audio_puente', 'confianza': 0.8}
-                j = idx + 1
-                while j < len(orden) and orden[j]['sync'].get('metodo') == 'capitulo':
-                    orden[j]['t0'] -= d
-                    j += 1
+    _colocar_por_reloj(ref_lista)
+    otras = [c for c in p['camaras'] if c['id'] != ref and por_cam.get(c['id'])]
+    for c in otras:
+        _colocar_por_reloj(por_cam[c['id']])
+        if c.get('sync') == 'hora':
+            for a in por_cam[c['id']]:
+                a['sync'] = dict(a['sync'] or {}, metodo='hora')
+    for vuelta in range(3):
+        corr_total = {}
+        for c in otras:
+            if c.get('sync') == 'hora':
+                continue
+            corr_total.update(_alinear(p, ref_lista, por_cam[c['id']], cache, avisar, c['nombre']))
+        if not corr_total:
+            break
+        orden = sorted(ref_lista, key=lambda x: x['t0'])
+        for gid, d in corr_total.items():
+            idx = next(i for i, x in enumerate(orden) if x['id'] == gid)
+            orden[idx]['t0'] -= d
+            orden[idx]['sync'] = {'metodo': 'audio_puente', 'confianza': 0.8}
+            j = idx + 1
+            while j < len(orden) and orden[j]['sync'].get('metodo') == 'capitulo':
+                orden[j]['t0'] -= d
+                j += 1
     # origen comun en 0
-    todos = [a for a in arch if a['t0'] is not None]
+    todos = [a for a in validos if a['t0'] is not None]
     if todos:
         cero = min(a['t0'] for a in todos)
         for a in todos:
@@ -667,8 +746,15 @@ def sincronizar(p, avisar):
     return p
 
 
-def _alinear_runcam(p, gop, run, cache, avisar):
-    """Encaja cada archivo de la mira contra el audio de la camara de cuerpo.
+def _cubre(lista, t):
+    for a in lista:
+        if a['t0'] is not None and a['t0'] <= t < a['t0'] + a['dur'] * (1 + a.get('deriva', 0)):
+            return a
+    return None
+
+
+def _alinear(p, gop, run, cache, avisar, nombre_cam=''):
+    """Encaja cada archivo de una camara contra el audio de la camara principal.
     Devuelve correcciones {id_archivo_cuerpo: segundos} cuando la mira demuestra que
     un archivo del cuerpo esta mal colocado por su reloj (hace de puente entre archivos)."""
     correcciones = {}
@@ -685,7 +771,7 @@ def _alinear_runcam(p, gop, run, cache, avisar):
     nfft_ref = None
     buenos = []
     for k, a in enumerate(run):
-        avisar('Sincronizando por audio %s (%d/%d)' % (a['nombre'], k + 1, len(run)), (k + 1) / len(run))
+        avisar('Sincronizando %s por sonido: %s (%d/%d)' % (nombre_cam, a['nombre'], k + 1, len(run)), (k + 1) / len(run))
         q = _onset(_cargar_feats(p, a, cache)['hp']).astype(np.float32)
         q -= q.mean()
         n = 1
@@ -840,7 +926,7 @@ def _afinar(p, a, gop, cache, correcciones=None):
                 z = min(z, 1e3) if claridad > 1.3 else 0
                 if z > 8:
                     lag = ib / 1000.0 - margen
-                    g = cobertura(p, 'gopro', a['t0'] + t + win / 2 + lag)
+                    g = _cubre(gop, a['t0'] + t + win / 2 + lag)
                     pasos.append((t + win / 2, lag, g['id'] if g else None, float(claridad)))
         t += 30.0
     if os.environ.get('DBG'):
@@ -946,7 +1032,9 @@ def detectar(p, avisar):
     disparos = []           # (t_global, fuerza, cam)
     voz_g = np.zeros(n, bool)
     grito_g = np.zeros(n, np.float32)
-    arch = [a for a in p['archivos'] if a['t0'] is not None]
+    activas = {c['id'] for c in camaras(p, True)}
+    ref = cam_ref(p)
+    arch = [a for a in p['archivos'] if a['t0'] is not None and not a.get('error') and a['cam'] in activas]
     for k, a in enumerate(arch):
         avisar('Buscando disparos y voz: %s' % a['nombre'], (k + 1) / max(1, len(arch)))
         f = _cargar_feats(p, a, cache)
@@ -954,7 +1042,7 @@ def detectar(p, avisar):
         esc = 1 + a.get('deriva', 0)
         for i, fz in zip(idx, fuerza):
             disparos.append((a['t0'] + i / FPS_A * esc, float(fz), a['cam']))
-        if a['cam'] == 'gopro' or not any(b['cam'] == 'gopro' for b in p['archivos']):
+        if a['cam'] == ref:      # la voz se escucha en la camara principal
             act, suav = detectar_voz(f['voz'], f['hp'])
             i0 = int(round(a['t0'] * FPS_A))
             m = min(len(act), n - i0)
@@ -962,8 +1050,7 @@ def detectar(p, avisar):
                 voz_g[i0:i0 + m] |= act[:m]
                 grito_g[i0:i0 + m] = np.maximum(grito_g[i0:i0 + m], suav[:m])
     disparos.sort()
-    # quitar duplicados (mismo disparo oido por las dos camaras)
-    dedup = []
+    dedup = []                  # el mismo disparo oido por varias camaras cuenta una vez
     for t, fz, cam in disparos:
         if dedup and t - dedup[-1][0] < 0.035:
             if fz > dedup[-1][1]:
@@ -971,10 +1058,8 @@ def detectar(p, avisar):
             continue
         dedup.append((t, fz, cam))
     disparos = dedup
-    p['_disparos'] = disparos
     umbral = 9.0 / max(0.3, aj['sensibilidad'])
 
-    # agrupar en momentos
     grupos = []
     for t, fz, cam in disparos:
         if grupos and t - grupos[-1][-1][0] <= aj['union']:
@@ -986,12 +1071,9 @@ def detectar(p, avisar):
         fmax = max(x[1] for x in g)
         if len(g) < 2 and fmax < umbral + 3:
             continue
-        ini = g[0][0] - aj['previo']
-        fin = g[-1][0] + aj['posterior']
-        momentos.append({'ini': ini, 'fin': fin, 'disparos': [round(x[0], 3) for x in g], 'tipo': 'disparos',
-                         'fuerza': fmax})
-    # gritos fuertes sin disparos cerca ("¡tocado!", "¡cuidado!")
-    if n > 0 and voz_g.any():
+        momentos.append({'ini': g[0][0] - aj['previo'], 'fin': g[-1][0] + aj['posterior'],
+                         'disparos': [round(x[0], 3) for x in g], 'tipo': 'disparos', 'fuerza': fmax})
+    if n > 0 and voz_g.any():   # gritos fuertes sin disparos cerca ("¡tocado!", "¡cuidado!")
         lim = np.percentile(grito_g[voz_g], 92) if voz_g.sum() > 100 else 99
         fuertes = voz_g & (grito_g > max(lim, 14))
         for i, f in _tramos(fuertes, 30):
@@ -1000,7 +1082,6 @@ def detectar(p, avisar):
                 continue
             momentos.append({'ini': t0 - 4, 'fin': t1 + 3, 'disparos': [], 'tipo': 'voz', 'fuerza': float(grito_g[i:f].max())})
 
-    # no cortar frases: si el borde cae hablando, se estira hasta el silencio (max 4 s)
     def silencio_antes(t):
         i = int(t * FPS_A)
         lim = max(0, i - 4 * FPS_A)
@@ -1015,7 +1096,7 @@ def detectar(p, avisar):
             i += 1
         return i / FPS_A
 
-    for m in momentos:
+    for m in momentos:      # no cortar frases: el borde se mueve hasta el silencio (max 4 s)
         m['ini'] = max(0.0, silencio_antes(max(0.0, m['ini'])) - 0.2)
         m['fin'] = min(dur, silencio_despues(min(dur, m['fin'])) + 0.2)
     momentos.sort(key=lambda m: m['ini'])
@@ -1035,11 +1116,58 @@ def detectar(p, avisar):
         habla = float(voz_g[i0:i1].sum()) / FPS_A if n else 0
         m['habla'] = round(habla, 1)
         m['puntuacion'] = round(len(m['disparos']) * 1.0 + min(habla, 10) * 0.6 + max(0, m['fuerza'] - umbral) * 0.3, 1)
+    # intensidad: el tercio mas movido = alta
+    if unidos:
+        corte = np.percentile([m['puntuacion'] for m in unidos], 60)
+        for m in unidos:
+            m['intensidad'] = 'alta' if (m['tipo'] == 'disparos' and m['puntuacion'] >= corte) else 'media'
+    # el resto de la partida en fragmentos tranquilos (para no perder nada), cortados en silencios
+    tranquilos = []
+    for s0, s1 in _cobertura_union(p):
+        huecos = [(s0, s1)]
+        for m in unidos:
+            nuevos_h = []
+            for h0, h1 in huecos:
+                if m['fin'] <= h0 or m['ini'] >= h1:
+                    nuevos_h.append((h0, h1))
+                    continue
+                if m['ini'] > h0:
+                    nuevos_h.append((h0, m['ini']))
+                if m['fin'] < h1:
+                    nuevos_h.append((m['fin'], h1))
+            huecos = nuevos_h
+        for h0, h1 in huecos:
+            if h1 - h0 < 3:
+                continue
+            piezas_n = max(1, int(math.ceil((h1 - h0) / 45.0)))
+            bordes = [h0]
+            for k in range(1, piezas_n):
+                ideal = h0 + (h1 - h0) * k / piezas_n
+                mejor = ideal
+                for d in np.arange(0, 6, 0.2):   # buscar un silencio cerca del corte ideal
+                    for c in (ideal - d, ideal + d):
+                        i = int(c * FPS_A)
+                        if 0 <= i < n and not voz_g[max(0, i - 20):i + 20].any():
+                            mejor = c
+                            break
+                    else:
+                        continue
+                    break
+                bordes.append(mejor)
+            bordes.append(h1)
+            for a0, a1 in zip(bordes[:-1], bordes[1:]):
+                if a1 - a0 >= 3:
+                    i0, i1 = int(a0 * FPS_A), int(a1 * FPS_A)
+                    tranquilos.append({'ini': round(a0, 2), 'fin': round(a1, 2), 'disparos': [], 'tipo': 'tranquilo',
+                                       'intensidad': 'baja', 'fuerza': 0, 'puntuacion': 0,
+                                       'habla': round(float(voz_g[i0:i1].sum()) / FPS_A, 1) if n else 0})
+    todos = unidos + tranquilos
+    for m in todos:
         m['camaras'] = camaras_auto(p, m)
     # conservar lo que el usuario ya reviso
     revisados = [m for m in p.get('momentos', []) if m.get('estado') in ('si', 'no') or m.get('editado')]
-    nuevos = [m for m in unidos if not any(r['ini'] < m['fin'] and r['fin'] > m['ini'] for r in revisados)]
-    sig = max([int(str(m.get('id', 'm0'))[1:]) for m in p.get('momentos', []) if str(m.get('id', '')).startswith('m')] + [0]) + 1
+    nuevos = [m for m in todos if not any(r['ini'] < m['fin'] - 0.5 and r['fin'] > m['ini'] + 0.5 for r in revisados)]
+    sig = max([int(str(m.get('id', 'm0'))[1:]) for m in p.get('momentos', []) if re.match(r'^m\d+$', str(m.get('id', '')))] + [0]) + 1
     for m in nuevos:
         m['id'] = 'm%d' % sig
         sig += 1
@@ -1047,7 +1175,6 @@ def detectar(p, avisar):
         m['nota'] = ''
         m['narracion'] = None
     p['momentos'] = sorted(revisados + nuevos, key=lambda m: m['ini'])
-    # actividad por segundo para la linea de tiempo
     seg = int(dur) + 1
     act = np.zeros(seg, np.float32)
     for t, fz, cam in disparos:
@@ -1059,58 +1186,69 @@ def detectar(p, avisar):
         vz[:m // FPS_A] = voz_g[:m].reshape(-1, FPS_A).mean(1)
     p['actividad'] = {'disparos': [int(x) for x in act], 'voz': [round(float(x), 2) for x in vz]}
     p['disparos'] = [round(t, 2) for t, _, _ in disparos]
-    p.pop('_disparos', None)
     return p
 
 
-def cobertura(p, cam, t):
-    for a in p['archivos']:
-        if a['cam'] == cam and a['t0'] is not None:
-            if a['t0'] <= t < a['t0'] + a['dur'] * (1 + a.get('deriva', 0)):
-                return a
-    return None
+def _cobertura_union(p):
+    """Tramos de la partida en los que alguna camara activa grabo."""
+    tr = sorted((a['t0'], a['t0'] + a['dur'] * (1 + a.get('deriva', 0)))
+                for c in camaras(p, True) for a in archivos_cam(p, c['id']))
+    out = []
+    for s0, s1 in tr:
+        if out and s0 <= out[-1][1] + 1.0:
+            out[-1] = (out[-1][0], max(out[-1][1], s1))
+        else:
+            out.append((s0, s1))
+    return out
+
+
+def cobertura(p, cid, t):
+    if not cam_activa(p, cid):
+        return None
+    return _cubre(archivos_cam(p, cid), t)
 
 
 def camaras_auto(p, m):
-    """GoPro por defecto; mira de la RunCam desde X s antes de cada rafaga hasta X s despues."""
+    """Camara principal por defecto; mira desde X s antes de cada rafaga hasta X s despues."""
     aj = p['ajustes']
-    hay_runcam = any(a['cam'] == 'runcam' for a in p['archivos'])
-    hay_gopro = any(a['cam'] == 'gopro' for a in p['archivos'])
-    if not hay_runcam:
-        return [{'t': round(m['ini'], 3), 'cam': 'gopro'}]
-    if not hay_gopro:
-        return [{'t': round(m['ini'], 3), 'cam': 'runcam'}]
+    base = cam_ref(p)
+    if base is None:
+        return []
+    miras = [c for c in ids_mira(p) if c != base]
+    cambios = [{'t': round(float(m['ini']), 3), 'cam': base}]
+    if not miras:
+        return cambios
     rafagas = []
-    for t in sorted(m['disparos']):
+    for t in sorted(m.get('disparos') or []):
         if rafagas and t - rafagas[-1][1] < 3.0:
             rafagas[-1][1] = t
         else:
             rafagas.append([t, t])
-    cambios = [{'t': round(m['ini'], 3), 'cam': 'gopro'}]
     for a, b in rafagas:
-        if not cobertura(p, 'runcam', a):
+        mira = next((c for c in miras if cobertura(p, c, a)), None)
+        if not mira:
             continue
         ia = max(m['ini'], a - aj['mira_antes'])
         ib = min(m['fin'], b + aj['mira_despues'])
-        if cambios and cambios[-1]['cam'] == 'runcam':
-            cambios[-1]['_fin'] = ib
+        ult = cambios[-1]
+        if ult['cam'] == mira and ult.get('_fin') is not None and ia - ult['_fin'] < 1.5:
+            ult['_fin'] = max(ult['_fin'], ib)      # rafagas seguidas: se queda en la mira
             continue
-        if cambios and cambios[-1].get('_fin') and ia - cambios[-1]['_fin'] < 1.5:
-            cambios[-1]['_fin'] = ib
-            continue
-        if abs(ia - cambios[-1]['t']) < 0.05:
-            cambios[-1] = {'t': round(ia, 3), 'cam': 'runcam', '_fin': ib}
+        if abs(ia - ult['t']) < 0.05 and ult['cam'] == base:
+            cambios[-1] = {'t': round(ia, 3), 'cam': mira, '_fin': ib}
         else:
-            cambios.append({'t': round(ia, 3), 'cam': 'runcam', '_fin': ib})
+            cambios.append({'t': round(ia, 3), 'cam': mira, '_fin': ib})
     salida = []
     for c in cambios:
         salida.append({'t': round(float(c['t']), 3), 'cam': c['cam']})
         if c.get('_fin') is not None and c['_fin'] < m['fin'] - 0.3:
-            salida.append({'t': round(float(c['_fin']), 3), 'cam': 'gopro'})
-    # limpiar cambios repetidos
+            salida.append({'t': round(float(c['_fin']), 3), 'cam': base})
     limpio = []
-    for c in salida:
+    for c in sorted(salida, key=lambda c: c['t']):
         if limpio and limpio[-1]['cam'] == c['cam']:
+            continue
+        if limpio and abs(limpio[-1]['t'] - c['t']) < 0.05:
+            limpio[-1] = c
             continue
         limpio.append(c)
     return limpio
@@ -1118,39 +1256,31 @@ def camaras_auto(p, m):
 
 # ----------------------------------------------------------------- render
 
-def piezas(p, cam, g0, g1):
-    """Trozos de archivo que cubren [g0, g1] en tiempo global para una camara."""
-    out = []
-    for a in sorted([x for x in p['archivos'] if x['cam'] == cam and x['t0'] is not None], key=lambda x: x['t0']):
-        esc = 1 + a.get('deriva', 0)
-        a0, a1 = a['t0'], a['t0'] + a['dur'] * esc
-        s, f = max(g0, a0), min(g1, a1)
-        if f - s > 0.02:
-            out.append((a, (s - a0) / esc, s, f))
-    return out
-
-
 def _cortes_cobertura(p, g0, g1):
     pts = {g0, g1}
-    for a in p['archivos']:
-        if a['t0'] is None:
-            continue
-        for t in (a['t0'], a['t0'] + a['dur'] * (1 + a.get('deriva', 0))):
-            if g0 < t < g1:
-                pts.add(t)
+    for c in camaras(p, True):
+        for a in archivos_cam(p, c['id']):
+            for t in (a['t0'], a['t0'] + a['dur'] * (1 + a.get('deriva', 0))):
+                if g0 < t < g1:
+                    pts.add(t)
     return sorted(pts)
 
 
-def _archivo_en(p, cam, t):
-    a = cobertura(p, cam, t)
+def _archivo_en(p, cid, t):
+    a = cobertura(p, cid, t)
     if not a:
         return None
     return a, (t - a['t0']) / (1 + a.get('deriva', 0))
 
 
 def tramos_momento(p, m):
-    """Divide un momento en tramos con una sola fuente por camara."""
-    cambios = sorted(m.get('camaras') or [{'t': m['ini'], 'cam': 'gopro'}], key=lambda c: c['t'])
+    """Divide un momento en tramos con un solo archivo por camara. Cada tramo: camara en pantalla + fuentes."""
+    base = cam_ref(p)
+    orden = [c['id'] for c in camaras(p, True)]
+    if base in orden:
+        orden.remove(base)
+        orden.insert(0, base)
+    cambios = sorted(m.get('camaras') or [{'t': m['ini'], 'cam': base}], key=lambda c: c['t'])
     pts = set(_cortes_cobertura(p, m['ini'], m['fin']))
     for c in cambios:
         if m['ini'] < c['t'] < m['fin']:
@@ -1161,27 +1291,31 @@ def tramos_momento(p, m):
         if b - a < 0.02:
             continue
         mid = (a + b) / 2
-        elegida = 'gopro'
+        elegida = base
         for c in cambios:
             if c['t'] <= mid:
                 elegida = c['cam']
-        g = _archivo_en(p, 'gopro', mid)
-        r = _archivo_en(p, 'runcam', mid)
-        disp = {'gopro': g, 'runcam': r}
-        cam = elegida if disp[elegida] else ('runcam' if elegida == 'gopro' else 'gopro')
-        if not disp[cam]:
-            cam = None
-        def ft(x):
-            if not x:
-                return None
-            arch, _ = x
-            return (arch, (a - arch['t0']) / (1 + arch.get('deriva', 0)))
-        tramos.append({'a': a, 'b': b, 'cam': cam, 'gopro': ft(g), 'runcam': ft(r)})
+        fuentes = {}
+        for cid in orden:
+            x = _archivo_en(p, cid, mid)
+            if x:
+                arch = x[0]
+                fuentes[cid] = (arch, (a - arch['t0']) / (1 + arch.get('deriva', 0)))
+        cam = elegida if elegida in fuentes else next((c for c in orden if c in fuentes), None)
+        tramos.append({'a': a, 'b': b, 'cam': cam, 'fuentes': fuentes})
     return tramos
 
 
 def _cover(w, h):
     return 'scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1' % (w, h, w, h)
+
+
+def _desenfoque(w, h, etq_in, etq_out, k):
+    """Video entero centrado sobre una copia ampliada y desenfocada (vertical desde horizontal)."""
+    return ('[%s]split=2[bg%d][fg%d];[bg%d]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,'
+            'scale=%d:%d,boxblur=6:2,scale=%d:%d,setsar=1[bgb%d];[fg%d]scale=%d:-2,setsar=1[fgs%d];'
+            '[bgb%d][fgs%d]overlay=(W-w)/2:(H-h)/2[%s]'
+            % (etq_in, k, k, k, w, h, w, h, w // 8, h // 8, w, h, k, k, w, k, k, k, etq_out))
 
 
 def filtro_color(p):
@@ -1193,16 +1327,31 @@ def filtro_color(p):
     return ','.join(partes)
 
 
-def comando_momento(p, m, formato, salida, fps):
+def ruta_marca(p, formato):
+    return os.path.join(dir_proyecto(p['nombre']), 'marca', 'superpuesto_%s.png' % formato)
+
+
+def _fuente_texto():
+    for f in ('C:/Windows/Fonts/arialbd.ttf', 'C:/Windows/Fonts/segoeuib.ttf', 'C:/Windows/Fonts/arial.ttf',
+              '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/System/Library/Fonts/Supplemental/Arial Bold.ttf'):
+        if os.path.exists(f):
+            return f
+    return None
+
+
+def _texto_ff(t):
+    return t.replace('\\', '\\\\').replace(':', '\\:').replace("'", "\u2019").replace('%', '\\%')
+
+
+def comando_momento(p, m, formato, salida, fps, estilo_v='apilado'):
     cfg = config()
     W, H = cfg['render']['horizontal'] if formato == 'h' else cfg['render']['vertical']
     H_mira = int(round(H * float(cfg['render'].get('vertical_reparto_mira', 0.5)) / 2) * 2)
     tramos = tramos_momento(p, m)
     D = m['fin'] - m['ini']
-    entradas = []
-    filtros = []
-    etiquetas_v = []
-
+    base = cam_ref(p)
+    tipos = {c['id']: c['tipo'] for c in p['camaras']}
+    entradas, filtros, etiquetas_v = [], [], []
     contador = {'n': 0}
 
     def _contar():
@@ -1210,32 +1359,57 @@ def comando_momento(p, m, formato, salida, fps):
         return contador['n'] - 1
 
     def entrada(arch, ft, dur):
-        ruta = ruta_real(arch['ruta'])
-        entradas.extend(['-ss', '%.3f' % max(0, ft), '-t', '%.3f' % (dur + 0.1), '-i', ruta])
+        entradas.extend(['-ss', '%.3f' % max(0, ft), '-t', '%.3f' % (dur + 0.1), '-i', ruta_real(arch['ruta'])])
         return _contar()
 
     for k, tr in enumerate(tramos):
         d = tr['b'] - tr['a']
         post = 'fps=%d,format=yuv420p,trim=duration=%.3f,setpts=PTS-STARTPTS' % (fps, d)
-        if tr['cam'] is None:
+        cam = tr['cam']
+        if cam is None:
             entradas.extend(['-f', 'lavfi', '-t', '%.3f' % d, '-i', 'color=c=black:s=%dx%d:r=%d' % (W, H, fps)])
-            i = _contar()
-            filtros.append('[%d:v]%s[v%d]' % (i, post, k))
-        elif formato == 'v' and tr['cam'] == 'runcam' and tr['gopro']:
-            ir = entrada(tr['runcam'][0], tr['runcam'][1], d)
-            ig = entrada(tr['gopro'][0], tr['gopro'][1], d)
+            filtros.append('[%d:v]%s[v%d]' % (_contar(), post, k))
+        elif formato == 'h' or estilo_v == 'recorte':
+            i = entrada(*tr['fuentes'][cam], d)
+            filtros.append('[%d:v]%s,%s[v%d]' % (i, _cover(W, H), post, k))
+        elif estilo_v == 'apilado' and tipos.get(cam) == 'mira' and base in tr['fuentes'] and base != cam:
+            ir = entrada(*tr['fuentes'][cam], d)
+            ig = entrada(*tr['fuentes'][base], d)
             filtros.append('[%d:v]%s,%s[r%d]' % (ir, _cover(W, H_mira), post, k))
             filtros.append('[%d:v]%s,%s[g%d]' % (ig, _cover(W, H - H_mira), post, k))
             filtros.append('[r%d][g%d]vstack=inputs=2[v%d]' % (k, k, k))
-        else:
-            src = tr[tr['cam']]
-            i = entrada(src[0], src[1], d)
+        elif estilo_v == 'apilado':
+            i = entrada(*tr['fuentes'][cam], d)
             filtros.append('[%d:v]%s,%s[v%d]' % (i, _cover(W, H), post, k))
+        else:   # desenfoque
+            i = entrada(*tr['fuentes'][cam], d)
+            filtros.append('[%d:v]%s[in%d]' % (i, post, k))
+            filtros.append(_desenfoque(W, H, 'in%d' % k, 'v%d' % k, k))
         etiquetas_v.append('[v%d]' % k)
     color = filtro_color(p)
-    filtros.append('%sconcat=n=%d:v=1:a=0%s[vout]' % (''.join(etiquetas_v), len(etiquetas_v), (',' + color) if color else ''))
+    filtros.append('%sconcat=n=%d:v=1:a=0%s[vc]' % (''.join(etiquetas_v), len(etiquetas_v), (',' + color) if color else ''))
+    ultimo = 'vc'
+    # rotulo (recopilatorios: «KILL 3»...)
+    fuente = _fuente_texto()
+    if m.get('etiqueta') and fuente:
+        tam = int(min(W, H) * 0.07)
+        filtros.append("[%s]drawtext=fontfile='%s':text='%s':fontsize=%d:fontcolor=white:borderw=%d:bordercolor=black@0.8:"
+                       "x=(w-text_w)/2:y=h*0.1:enable='lt(t,2.8)'[vt]"
+                       % (ultimo, _texto_ff(fuente), _texto_ff(m['etiqueta']), tam, max(2, tam // 14)))
+        ultimo = 'vt'
+    # nombre de operador y logo (imagen preparada en el editor)
+    marca = p.get('marca') or {}
+    rm = ruta_marca(p, formato)
+    if marca.get('activa') and os.path.exists(rm):
+        entradas.extend(['-loop', '1', '-t', '%.3f' % (D + 0.2), '-i', rm])
+        i = _contar()
+        filtros.append('[%d:v]scale=%d:%d,format=rgba[mk]' % (i, W, H))
+        filtros.append('[%s][mk]overlay=0:0:shortest=1[vm]' % ultimo)
+        ultimo = 'vm'
+    filtros.append('[%s]null[vout]' % ultimo)
 
-    # audio: siempre de la GoPro (continuo); si no hay GoPro, de la RunCam; si no, silencio
+    # audio: de la camara principal (continuo); si no grabo, de otra; si ninguna, silencio
+    orden_audio = [base] + [c['id'] for c in camaras(p, True) if c['id'] != base]
     etiquetas_a = []
     pts = _cortes_cobertura(p, m['ini'], m['fin'])
     ka = 0
@@ -1244,20 +1418,19 @@ def comando_momento(p, m, formato, salida, fps):
         if d < 0.02:
             continue
         mid = (a + b) / 2
-        fuente = None
-        for cam in ('gopro', 'runcam'):
-            x = _archivo_en(p, cam, mid)
+        fuente_a = None
+        for cid in orden_audio:
+            x = _archivo_en(p, cid, mid)
             if x and x[0].get('audio'):
-                fuente = (x[0], (a - x[0]['t0']) / (1 + x[0].get('deriva', 0)))
+                fuente_a = (x[0], (a - x[0]['t0']) / (1 + x[0].get('deriva', 0)))
                 break
         fmt = 'aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=%.3f,asetpts=PTS-STARTPTS' % d
-        if fuente:
-            i = entrada(fuente[0], fuente[1], d)
-            filtros.append('[%d:a]%s[a%d]' % (i, fmt, ka))
+        if fuente_a:
+            i = entrada(fuente_a[0], fuente_a[1], d)
         else:
             entradas.extend(['-f', 'lavfi', '-t', '%.3f' % d, '-i', 'anullsrc=r=48000:cl=stereo'])
             i = _contar()
-            filtros.append('[%d:a]%s[a%d]' % (i, fmt, ka))
+        filtros.append('[%d:a]%s[a%d]' % (i, fmt, ka))
         etiquetas_a.append('[a%d]' % ka)
         ka += 1
     filtros.append('%sconcat=n=%d:v=0:a=1,apad,atrim=duration=%.3f,afade=t=in:d=0.08,afade=t=out:st=%.3f:d=0.15[juego]'
@@ -1281,164 +1454,116 @@ def comando_momento(p, m, formato, salida, fps):
     return args, D
 
 
+TIPOS_MARCA = {'kill': ('KILL', 'kills'), 'risa': ('MOMENTO DIVERTIDO', 'divertidos'), 'epico': ('ÉPICO', 'epicos')}
+
+
+def momentos_de_marcas(p, tipo, antes=None, despues=None):
+    """Convierte las marcas de un tipo en clips para el recopilatorio (se unen si se solapan)."""
+    aj = p['ajustes']
+    antes = float(aj.get('marca_antes', 5.0) if antes is None else antes)
+    despues = float(aj.get('marca_despues', 3.0) if despues is None else despues)
+    marcas = sorted([x for x in p.get('marcas', []) if x['tipo'] == tipo], key=lambda x: x['t'])
+    clips = []
+    for x in marcas:
+        ini, fin = max(0.0, x['t'] - antes), min(p['duracion'], x['t'] + despues)
+        if clips and ini <= clips[-1]['fin']:
+            clips[-1]['fin'] = fin
+            clips[-1]['n'] += 1
+            continue
+        clips.append({'ini': ini, 'fin': fin, 'n': 1})
+    salida = []
+    num = 0
+    for k, c in enumerate(clips):
+        num += c['n']
+        dentro = next((m for m in p['momentos'] if m['ini'] <= c['ini'] and m['fin'] >= c['fin'] and m.get('camaras')), None)
+        if dentro:
+            cams = [z for z in dentro['camaras'] if c['ini'] < z['t'] < c['fin']]
+            antes_c = [z for z in dentro['camaras'] if z['t'] <= c['ini']]
+            inicio = antes_c[-1]['cam'] if antes_c else cam_ref(p)
+            camaras_c = [{'t': c['ini'], 'cam': inicio}] + cams
+        else:
+            disp = [t for t in p.get('disparos', []) if c['ini'] <= t <= c['fin']]
+            camaras_c = camaras_auto(p, {'ini': c['ini'], 'fin': c['fin'], 'disparos': disp})
+        etiqueta = TIPOS_MARCA[tipo][0] + (' %d' % num if tipo == 'kill' else '')
+        salida.append({'id': 'r%d' % k, 'ini': c['ini'], 'fin': c['fin'], 'camaras': camaras_c, 'etiqueta': etiqueta})
+    return salida
+
+
 def exportar(p, opciones, avisar, cancelar):
     fps = int(opciones.get('fps') or p['ajustes'].get('fps', 30))
+    estilo_v = opciones.get('estilo_v') or ('apilado' if ids_mira(p) else 'desenfoque')
     aceptados = sorted([m for m in p['momentos'] if m.get('estado') == 'si'], key=lambda m: m['ini'])
-    if not aceptados:
+    quiere_montaje = any(opciones.get(k) for k in ('montaje_h', 'montaje_v', 'sueltos_h', 'sueltos_v'))
+    recop_tipos = [t for t in (opciones.get('recop_tipos') or []) if t in TIPOS_MARCA]
+    recop_formatos = [f for f in (opciones.get('recop_formatos') or ['h']) if f in ('h', 'v')]
+    if quiere_montaje and not aceptados:
         raise RuntimeError('No hay momentos aceptados. Acepta alguno con la tecla A.')
+    if not quiere_montaje and not recop_tipos:
+        raise RuntimeError('Elige qué quieres exportar.')
     sello = datetime.now().strftime('%Y%m%d_%H%M')
     dexp = os.path.join(dir_proyecto(p['nombre']), 'exportados')
     os.makedirs(dexp, exist_ok=True)
-    dur_total = sum(m['fin'] - m['ini'] for m in aceptados)
-    libre = shutil.disk_usage(dexp).free
-    formatos = [f for f in ('h', 'v') if opciones.get('montaje_' + f) or opciones.get('sueltos_' + f)]
-    necesario = dur_total * 2.0e6 * max(1, len(formatos)) * 1.3
-    if formatos and libre < necesario:
-        raise RuntimeError('Poco espacio libre en el disco: hacen falta unos %.1f GB' % (necesario / 1e9))
-    hechos = []
-    trabajos = []
-    for f in formatos:
-        trabajos += [(f, m) for m in aceptados]
-    total = sum(m['fin'] - m['ini'] for _, m in trabajos) or 1
-    hecho = 0.0
     tmp = os.path.join(dexp, '_tmp')
     os.makedirs(tmp, exist_ok=True)
     nom_fmt = {'h': 'horizontal', 'v': 'vertical'}
-    piezas_fmt = {'h': [], 'v': []}
-    for f, m in trabajos:
-        n = aceptados.index(m) + 1
-        destino_suelto = opciones.get('sueltos_' + f)
-        if destino_suelto:
-            dsub = os.path.join(dexp, 'momentos_%s_%s' % (nom_fmt[f], sello))
-            os.makedirs(dsub, exist_ok=True)
-            salida = os.path.join(dsub, 'momento_%02d_%s.mp4' % (n, mmss(m['ini']).replace(':', 'm')))
-        else:
-            salida = os.path.join(tmp, '%s_%02d.mp4' % (f, n))
-        args, D = comando_momento(p, m, f, salida, fps)
+    # lista de trabajos: (grupo, formato, momento, ruta_salida)
+    trabajos = []
+    grupos = {}
+    for f in ('h', 'v'):
+        if opciones.get('montaje_' + f) or opciones.get('sueltos_' + f):
+            for n, m in enumerate(aceptados, 1):
+                if opciones.get('sueltos_' + f):
+                    dsub = os.path.join(dexp, 'momentos_%s_%s' % (nom_fmt[f], sello))
+                    os.makedirs(dsub, exist_ok=True)
+                    ruta = os.path.join(dsub, 'momento_%02d_%s.mp4' % (n, mmss(m['ini']).replace(':', 'm')))
+                else:
+                    ruta = os.path.join(tmp, 'm_%s_%02d.mp4' % (f, n))
+                trabajos.append(('montaje_' + f, f, m, ruta))
+                grupos.setdefault('montaje_' + f, []).append(ruta)
+    for t in recop_tipos:
+        clips = momentos_de_marcas(p, t)
+        for f in recop_formatos:
+            for n, m in enumerate(clips, 1):
+                ruta = os.path.join(tmp, 'r_%s_%s_%02d.mp4' % (t, f, n))
+                trabajos.append(('recop_%s_%s' % (t, f), f, m, ruta))
+                grupos.setdefault('recop_%s_%s' % (t, f), []).append(ruta)
+    if not trabajos:
+        raise RuntimeError('No hay nada que exportar (¿hay marcas de ese tipo?).')
+    total = sum(m['fin'] - m['ini'] for _, _, m, _ in trabajos) or 1
+    if shutil.disk_usage(dexp).free < total * 2.0e6 * 1.5:
+        raise RuntimeError('Poco espacio libre en el disco: hacen falta unos %.1f GB' % (total * 3e6 / 1e9))
+    hecho = 0.0
+    for k, (g, f, m, ruta) in enumerate(trabajos, 1):
+        args, D = comando_momento(p, m, f, ruta, fps, estilo_v)
 
         def av(txt, fr, base=hecho, D=D):
             avisar(txt, (base + (fr or 0) * D) / total)
-        ejecutar_ffmpeg(args, D, av, 'Renderizando %s · momento %d/%d' % (nom_fmt[f], n, len(aceptados)), cancelar)
+        ejecutar_ffmpeg(args, D, av, 'Renderizando %s (%d/%d)' % (nom_fmt[f], k, len(trabajos)), cancelar)
         hecho += D
-        piezas_fmt[f].append(salida)
-        if destino_suelto:
-            hechos.append(salida)
-    for f in ('h', 'v'):
-        if opciones.get('montaje_' + f) and piezas_fmt[f]:
-            lista = os.path.join(tmp, 'lista_%s.txt' % f)
-            with open(lista, 'w', encoding='utf-8') as fh:
-                for x in piezas_fmt[f]:
-                    fh.write("file '%s'\n" % x.replace('\\', '/').replace("'", "'\\''"))
+    hechos = []
+    for g, rutas in grupos.items():
+        f = g[-1]
+        if g.startswith('montaje_'):
+            if opciones.get('sueltos_' + f):
+                hechos.extend(rutas)
+            if not opciones.get('montaje_' + f):
+                continue
             salida = os.path.join(dexp, '%s_montaje_%s_%s.mp4' % (p['nombre'], nom_fmt[f], sello))
-            ejecutar_ffmpeg(['-f', 'concat', '-safe', '0', '-i', lista, '-c', 'copy', '-movflags', '+faststart', salida],
-                            dur_total, avisar, 'Uniendo montaje %s' % nom_fmt[f], cancelar)
-            hechos.append(salida)
-    shutil.rmtree(tmp, ignore_errors=True)
-    if opciones.get('xml'):
-        salida = os.path.join(dexp, '%s_DaVinci_%s.fcpxml' % (p['nombre'], sello))
-        with open(salida, 'w', encoding='utf-8') as fh:
-            fh.write(fcpxml(p, aceptados, fps))
+        else:
+            tipo = g.split('_')[1]
+            salida = os.path.join(dexp, '%s_recopilatorio_%s_%s_%s.mp4' % (p['nombre'], TIPOS_MARCA[tipo][1], nom_fmt[f], sello))
+        if opciones.get('sueltos_' + f) and g.startswith('montaje_'):
+            # los sueltos ya estan en su carpeta: el montaje los une
+            pass
+        lista = os.path.join(tmp, 'lista_%s.txt' % g)
+        with open(lista, 'w', encoding='utf-8') as fh:
+            for x in rutas:
+                fh.write("file '%s'\n" % x.replace('\\', '/').replace("'", "'\\''"))
+        ejecutar_ffmpeg(['-f', 'concat', '-safe', '0', '-i', lista, '-c', 'copy', '-movflags', '+faststart', salida],
+                        1, avisar, 'Uniendo %s' % os.path.basename(salida), cancelar)
         hechos.append(salida)
+    shutil.rmtree(tmp, ignore_errors=True)
     return hechos
-
-
-# ----------------------------------------------------------------- XML para DaVinci Resolve
-
-def _tc_seg(tc, fps):
-    if not tc:
-        return 0.0
-    m = re.match(r'(\d+):(\d+):(\d+)[:;.](\d+)', tc)
-    if not m:
-        return 0.0
-    h, mi, s, f = (int(x) for x in m.groups())
-    return h * 3600 + mi * 60 + s + f / round(fps)
-
-
-def fcpxml(p, aceptados, fps):
-    """FCPXML 1.9: V1 = GoPro (con su audio), V2 = mira RunCam donde toca, A2 = narraciones.
-    Rutas absolutas del PC donde se exporta (DaVinci las necesita asi)."""
-    from xml.sax.saxutils import quoteattr
-    den = int(fps)
-    def rt(seg):
-        return '%d/%ds' % (int(round(seg * den)), den) if seg else '0s'
-    assets = {}
-    recursos = ['<format id="r0" name="FFVideoFormat1080p%d" frameDuration="1/%ds" width="1920" height="1080"/>' % (den, den)]
-
-    def asset(a):
-        if a['id'] in assets:
-            return assets[a['id']]
-        rid = 'r%d' % (len(assets) + 1)
-        ruta = os.path.abspath(ruta_real(a['ruta'])).replace('\\', '/')
-        url = 'file:///' + ruta.lstrip('/')
-        from urllib.parse import quote
-        url = 'file:///' + quote(ruta.lstrip('/'), safe='/:')
-        tc = _tc_seg(a.get('timecode'), a['fps'])
-        recursos.append('<asset id=%s name=%s start="%s" duration="%s" hasVideo="1" hasAudio="%d" audioSources="1" audioChannels="2" audioRate="48000" format="r0"><media-rep kind="original-media" src=%s/></asset>'
-                        % (quoteattr(rid), quoteattr(a['nombre']), rt(tc), rt(a['dur']), 1 if a.get('audio') else 0, quoteattr(url)))
-        assets[a['id']] = (rid, tc)
-        return assets[a['id']]
-
-    narr_assets = {}
-
-    def asset_narr(m):
-        ruta = os.path.join(dir_proyecto(p['nombre']), m['narracion'])
-        if not os.path.exists(ruta):
-            return None
-        rid = 'n%d' % (len(narr_assets) + 1)
-        from urllib.parse import quote
-        url = 'file:///' + quote(os.path.abspath(ruta).replace('\\', '/').lstrip('/'), safe='/:')
-        recursos.append('<asset id=%s name=%s start="0s" duration="%s" hasAudio="1" audioSources="1" audioChannels="1" audioRate="48000"><media-rep kind="original-media" src=%s/></asset>'
-                        % (quoteattr(rid), quoteattr('narracion_' + m['id']), rt(m['fin'] - m['ini']), quoteattr(url)))
-        narr_assets[m['id']] = rid
-        return rid
-
-    spine = []
-    pos = 0.0
-    for m in aceptados:
-        D = m['fin'] - m['ini']
-        tramos = tramos_momento(p, m)
-        go = piezas(p, 'gopro', m['ini'], m['fin'])
-        conectados = []
-        # mira de la RunCam en V2
-        for tr in tramos:
-            if tr['cam'] == 'runcam' and tr['runcam']:
-                a, ft = tr['runcam']
-                rid, tc = asset(a)
-                conectados.append((tr['a'], '<asset-clip ref="%s" lane="1" offset="{OFF}" name=%s start="%s" duration="%s" format="r0"><adjust-volume amount="-96dB"/></asset-clip>'
-                                   % (rid, quoteattr(a['nombre']), rt(tc + ft), rt(tr['b'] - tr['a']))))
-        narr = asset_narr(m) if m.get('narracion') else None
-        if narr:
-            conectados.append((m['ini'], '<asset-clip ref="%s" lane="-1" offset="{OFF}" name="narracion" start="%s" duration="%s"/>' % (narr, rt(float(m.get('narr_off') or 0)), rt(D))))
-        # V1: GoPro (o hueco si no hay)
-        cursor = m['ini']
-        trozos = []
-        for a, ft, s, f in go:
-            if s - cursor > 0.02:
-                trozos.append(('gap', cursor, s, None, None))
-            trozos.append(('clip', s, f, a, ft))
-            cursor = f
-        if m['fin'] - cursor > 0.02:
-            trozos.append(('gap', cursor, m['fin'], None, None))
-        for tipo, s, f, a, ft in trozos:
-            hijos = []
-            if tipo == 'clip':
-                rid, tc = asset(a)
-                inicio = tc + ft
-            else:
-                inicio = 0.0
-            for t, xml in conectados:
-                if s - 1e-3 <= t < f - 1e-3:
-                    hijos.append(xml.replace('{OFF}', rt(inicio + (t - s))))
-            if tipo == 'clip':
-                spine.append('<asset-clip ref="%s" offset="%s" name=%s start="%s" duration="%s" format="r0" tcFormat="NDF">%s</asset-clip>'
-                             % (rid, rt(pos), quoteattr(a['nombre']), rt(inicio), rt(f - s), ''.join(hijos)))
-            else:
-                spine.append('<gap name="Hueco" offset="%s" start="0s" duration="%s">%s</gap>' % (rt(pos), rt(f - s), ''.join(hijos)))
-            pos += round((f - s) * den) / den
-    total = rt(pos)
-    return ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE fcpxml>\n<fcpxml version="1.9">\n<resources>\n%s\n</resources>\n'
-            '<library><event name=%s><project name=%s><sequence format="r0" duration="%s" tcStart="0s" tcFormat="NDF" audioLayout="stereo" audioRate="48k"><spine>\n%s\n</spine></sequence></project></event></library>\n</fcpxml>\n'
-            % ('\n'.join(recursos), quoteattr(p['nombre']), quoteattr(p['nombre'] + ' montaje'), total, '\n'.join(spine)))
 
 
 # ----------------------------------------------------------------- tuberia completa

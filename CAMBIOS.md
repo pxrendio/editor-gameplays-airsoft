@@ -1,5 +1,14 @@
 # Cambios
 
+## v1.3 · 14-dic-2026
+- **De 1 a 4 cámaras, las que tengas**: solo GoPro, solo RunCam, casco + mira, o varias. Cada cámara con su nombre, su tipo (cuerpo, mira u otra) y cómo se sincroniza: «Sonido + hora» (recomendado) o «Solo hora». Se pueden activar o desactivar después en «🎥 Cámaras» sin volver a analizar.
+- **Toda la partida en fragmentos por intensidad**: 🔥 alta, ⚡ media y 🌿 tranquilos (el resto de la partida en trozos de 45 s como mucho, cortados en silencios). Filtros «Con acción», «Lo mejor», «Tranquilos» y «Toda la partida» para revisar sin agobiarte.
+- **Marcas mientras ves**: K = kill, F = momento divertido, E = momento épico. Pestaña «Marcas» con la lista. Al exportar, **recopilatorio** de cada tipo (horizontal y/o vertical) con rótulo («KILL 1», «KILL 2»…).
+- **Tu nombre de operador y tu logo** encima de los vídeos: se arrastran con el ratón y se ve cómo queda en horizontal y en vertical.
+- **Vertical en 3 estilos**: mira arriba + cuerpo abajo, imagen entera con fondo desenfocado, o recorte al centro. Clips cortos verticales para TikTok, Reels y Shorts.
+- Arreglado: ráfagas seguidas ya no hacen ir y volver a la mira.
+- Ya no está la exportación a DaVinci (FCPXML).
+
 ## v1.2 · 14-dic-2026
 - Instalación con un solo doble clic: `ABRIR_EDITOR.bat` se prepara solo la primera vez (ya no hay PREPARAR aparte) y quita los avisos de Windows a sus propios archivos.
 - numpy se descarga de PyPI (con comprobación) si no viene en el zip.

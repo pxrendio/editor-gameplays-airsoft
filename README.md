@@ -1,18 +1,21 @@
 # 🎯 Editor de Gameplays de Airsoft
 
-**Junta lo que graba tu cámara de mira (RunCam Scope Cam) con tu cámara de cuerpo (GoPro o DJI) y monta el gameplay casi solo.** Gratis, en español y sin instalar nada.
+**Monta tus gameplays casi solo con las cámaras que tengas: la de casco o cuerpo (GoPro, DJI…), la de mira (RunCam Scope Cam) o varias a la vez.** Gratis, en español y sin instalar nada.
 
 ![Editor](docs/img/2-editor.png)
 
 ## ¿Qué hace?
 
-- 🔊 **Sincroniza las dos cámaras solo**, por el sonido de los disparos. Da igual que la hora de las cámaras esté mal.
-- 🔫 **Encuentra los momentos con acción** (ráfagas, disparos sueltos, gritos) y te los pone en una lista. No tienes que tragarte horas de vídeo.
+- 🎥 **De 1 a 4 cámaras**: solo GoPro, solo RunCam o varias. Las que no uses, las desactivas.
+- 🔊 **Sincroniza las cámaras solo**, por el sonido de los disparos (o por la hora, si lo prefieres). Da igual que la hora de las cámaras esté mal.
+- 🔫 **Parte la partida en fragmentos por intensidad** (🔥 lo mejor, ⚡ acción, 🌿 tranquilo). Empiezas por lo bueno y no tienes que tragarte horas de vídeo.
 - ⌨️ **Revisas a toda velocidad:** pulsas Enter para verlo, **A** si te gusta y **X** si no.
-- 🎥 **Cambia de cámara solo:** cámara de cuerpo normalmente y la mira justo cuando disparas.
+- 🎬 **Cambia de cámara solo:** cámara de cuerpo normalmente y la mira justo cuando disparas.
+- 💀 **Marca kills y momentos divertidos** con una tecla y saca un **recopilatorio** de cada tipo.
 - 🎙️ **Narras encima** con tu micro, y el sonido del juego baja solo cuando hablas.
 - 🎨 **Color con un clic:** Vivo, Táctico, Cine, Cálido, Frío, Blanco y negro, Visión nocturna…
-- 📱 **Exporta para YouTube (horizontal) y para Shorts/Reels/TikTok (vertical,** con la mira arriba y la cámara de cuerpo abajo).
+- 📱 **Exporta para YouTube (horizontal) y clips cortos para TikTok, Reels y Shorts (vertical)**: mira arriba + cuerpo abajo, fondo desenfocado o recorte.
+- 🏷️ **Tu nombre de operador y tu logo** encima del vídeo: los arrastras donde quieras.
 - 💾 **Funciona desde un disco duro externo** en cualquier PC con Windows. Los vídeos originales no se tocan nunca.
 
 ## Cómo empezar (3 pasos)
@@ -37,17 +40,18 @@ Solo pasa la primera vez. El código es abierto: cualquiera puede ver lo que hac
 
 ## Cómo se usa
 
-1. **Nueva partida** → pon un nombre, elige la carpeta de la cámara de cuerpo y la de la mira → **Crear y analizar**.
+1. **Nueva partida** → pon un nombre y elige la carpeta de cada cámara que usaste (las que no tengas, déjalas vacías) → **Crear y analizar**.
 2. Espera al análisis. Solo se hace una vez por partida; mejor en un PC potente.
-3. Revisa los momentos: **Enter** para verlo, **A** para aceptar y **X** para descartar.
-4. **🎨 Color** para elegir el estilo, y **R** para grabar narración.
+3. Revisa los fragmentos: **Enter** para verlo, **A** para aceptar y **X** para descartar. Pulsa **K** en cada kill.
+4. **🎨 Color** para elegir el estilo, **🏷 Nombre y logo** para firmar tus vídeos y **R** para grabar narración.
 5. **⬇ Exportar**: los vídeos salen en `EditorGameplay\proyectos\<tu partida>\exportados`.
 
 Todas las teclas y trucos están en el [LEEME](LEEME.md).
 
 | | |
 |---|---|
-| ![Inicio](docs/img/1-inicio.png) | ![Color](docs/img/3-color.png) |
+| ![Inicio](docs/img/1-inicio.png) | ![Nombre y logo](docs/img/3-nombre-logo.png) |
+| ![Exportar](docs/img/4-exportar.png) | ![Vertical](docs/img/5-vertical.png) |
 
 *(Capturas hechas con vídeos de prueba)*
 
