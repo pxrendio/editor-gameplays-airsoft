@@ -1,0 +1,54 @@
+name: 🐞 Algo no funciona
+description: Cuéntanos qué ha fallado para arreglarlo
+title: "[Fallo] "
+labels: ["fallo"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ¡Gracias por avisar! Rellena lo que sepas, no hace falta saber de informática.
+  - type: textarea
+    id: que_paso
+    attributes:
+      label: ¿Qué ha pasado?
+      description: Explícalo con tus palabras. ¿Qué estabas haciendo y qué salió mal?
+      placeholder: "Al pulsar Exportar se queda en el 40 % y no avanza…"
+    validations:
+      required: true
+  - type: textarea
+    id: captura
+    attributes:
+      label: Captura de pantalla
+      description: Si hay un error en la ventana negra o en el editor, haz una captura (tecla Windows + Mayús + S) y pégala aquí con Ctrl+V.
+  - type: dropdown
+    id: paso
+    attributes:
+      label: ¿En qué paso?
+      options:
+        - Al abrirlo la primera vez (descarga / preparación)
+        - Al analizar los vídeos
+        - Revisando los momentos
+        - Sincronía de cámaras
+        - Grabando la narración
+        - Exportando
+        - Otro
+    validations:
+      required: true
+  - type: input
+    id: camaras
+    attributes:
+      label: ¿Qué cámaras usas?
+      placeholder: "RunCam Scope Cam 2 4K + DJI Osmo Action 4"
+  - type: input
+    id: version
+    attributes:
+      label: Versión del editor
+      description: Sale arriba en la pantalla de inicio (por ejemplo v1.2)
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows
+      options:
+        - Windows 11
+        - Windows 10
+        - No lo sé

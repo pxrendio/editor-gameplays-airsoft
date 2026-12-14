@@ -1,0 +1,21 @@
+name: 💡 Tengo una idea
+description: Propón algo que haría el editor más útil
+title: "[Idea] "
+labels: ["idea"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: ¿Qué te gustaría que hiciera?
+      placeholder: "Que se pueda poner música de fondo…"
+    validations:
+      required: true
+  - type: textarea
+    id: para_que
+    attributes:
+      label: ¿Para qué lo usarías?
+      description: Así entendemos mejor qué necesitas.
+  - type: input
+    id: camaras
+    attributes:
+      label: ¿Qué cámaras usas? (opcional)

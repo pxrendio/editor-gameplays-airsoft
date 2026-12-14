@@ -1,0 +1,75 @@
+# Editor de Gameplays · RunCam (mira) + cámara de cuerpo (GoPro o DJI)
+
+Herramienta portátil para montar gameplays con las dos cámaras sincronizadas. Vive en el disco duro externo y funciona en cualquier PC con Windows 10 u 11 sin instalar nada.
+
+## 1. Instalarlo (una sola vez)
+
+1. Clic derecho en el zip descargado → **Extraer todo…** → elige tu disco duro externo (o la carpeta que quieras) → **Extraer**. No lo abras desde dentro del zip.
+2. Entra en la carpeta `EditorGameplay` y haz doble clic en **`ABRIR_EDITOR.bat`**.
+3. Si Windows avisa con «Windows protegió su PC»: **Más información → Ejecutar de todas formas**. Si pregunta «¿Desea ejecutar este archivo?»: **Ejecutar**.
+4. La primera vez se prepara solo: descarga Python portátil y ffmpeg **dentro de esa carpeta** (unos 120 MB, necesita internet esta única vez). Después ya no necesita internet.
+
+Funciona igual en el PC de casa que en el portátil aunque el disco cambie de letra (E:, F:…). Si algún día la preparación falla, ejecuta `motor\REPARAR_INSTALACION.bat`.
+
+> El disco tiene que estar formateado en **exFAT o NTFS** (los vídeos de más de 4 GB no caben en FAT32).
+
+## 2. Uso normal
+
+1. Doble clic en **`ABRIR_EDITOR.bat`**. Se abre una ventana negra (**no la cierres** mientras editas) y el editor sale en el navegador.
+2. **Nueva partida**: ponle nombre y elige la carpeta de la cámara de cuerpo (GoPro o DJI) y la de la RunCam. Pulsa *Crear y analizar*. Si copiaste también los `.LRF` (DJI) o `.LRV` (GoPro) junto a los MP4, el análisis es muchísimo más rápido.
+3. El análisis lee todos los vídeos **una vez** (hazlo en el PC de casa, que es más rápido):
+   - crea copias ligeras para revisar fluido (los originales no se tocan),
+   - sincroniza las dos cámaras **por el sonido de los disparos** (da igual que los relojes vayan mal),
+   - busca ráfagas de disparos, gritos y tramos con acción, y te propone **momentos**.
+   Si lo cancelas o se desenchufa el disco, al volver a analizar sigue donde lo dejó.
+4. **Revisar**: pulsa *Enter* para ver el momento, **A** para aceptarlo o **X** para descartarlo, y pasa solo al siguiente. Ordena «por intensidad» para ver primero lo más movido.
+5. Ajusta lo que quieras (teclas abajo). La cámara cambia sola: GoPro por defecto y la mira de la RunCam un poco antes de cada ráfaga.
+6. **🎨 Color**: elige una paleta con un clic (Vivo, Táctico, Cine, Cálido, Frío, Desaturado, B/N, Visión nocturna) y la viñeta si quieres.
+7. **R · Narrar**: graba tu voz encima del momento con tu micro. La primera vez te pregunta qué micro usar. **Usa cascos.** Si te equivocas, vuelve a pulsar R y se queda la última toma.
+8. **⬇ Exportar**: montaje horizontal (YouTube), montaje vertical (mira arriba y GoPro abajo) y/o cada momento suelto en vertical para Shorts y Reels. Sale en `EditorGameplay\proyectos\<partida>\exportados`.
+
+## 3. Teclas
+
+| Tecla | Qué hace |
+|---|---|
+| Espacio | Reproducir / pausa |
+| Enter | Repetir el momento desde el principio |
+| A / X / P | Aceptar / descartar / volver a pendiente |
+| ↓ o N · ↑ | Momento siguiente / anterior |
+| ← → | ±1 s (con Mayús ±5 s) · J / L: ±10 s |
+| , . | Fotograma a fotograma (con Mayús ±0,1 s) |
+| I / O | Entrada / salida del momento (o arrastra los bordes blancos de la barra) |
+| 1 / 2 | Desde aquí: GoPro / Mira |
+| Supr | Borrar el cambio de cámara más cercano |
+| B | Ver las dos cámaras grandes (comprobar la sincronía) |
+| M | Crear un momento nuevo donde estás |
+| C | Dividir el momento en el cabezal |
+| R | Grabar narración (Mayús+R: cambiar de micro) |
+| V | Ver montaje: reproduce seguidos los aceptados |
+| Z | Deshacer |
+| H | Ayuda |
+
+## 4. Si algo va mal
+
+- **Windows dice «Hay un problema con esta unidad»** o el editor avisa de que no puede escribir: cierra el editor, Explorador → clic derecho en el disco → Propiedades → Herramientas → Comprobar → Reparar. Expulsa siempre el disco con seguridad antes de desenchufarlo. Si se repite, cambia de puerto USB o de cable.
+- **Algún vídeo dañado**: al final del análisis te dice cuáles. El resto se puede editar igual. Tras reparar el disco, *🔍 Detección → Reanalizar vídeos* vuelve a intentar solo los que fallaron.
+
+- **Una mira no encaja** (lo ves con B · Ambas en un disparo): botón *⏱ Sincronía*, pulsa *ver* y muévela con los botones (1f = un fotograma).
+- **Detecta poco o demasiado**: botón *🔍 Detección*, sube o baja la sensibilidad y *Detectar de nuevo* (tarda segundos y respeta lo que ya revisaste).
+- **Moví los vídeos de carpeta**: crea una partida nueva apuntando a la carpeta nueva.
+- **El portátil va lento al revisar**: es normal la primera vez si las copias no están hechas. Analiza en el PC de casa.
+- **Exportar tarda**: el render usa los originales en máxima calidad. En el portátil es más lento: mejor en casa.
+
+## 5. Dónde está cada cosa
+
+```
+EditorGameplay\
+  ABRIR_EDITOR.bat            ← lo único que tienes que abrir
+  LEEME.md                    ← este archivo
+  CAMBIOS.md                  ← historial de versiones
+  proyectos\<partida>\        ← análisis, copias de revisión, narraciones y exportados
+  motor\                      ← el programa (no hace falta tocarlo)
+    config\configuracion.json ← paletas, calidad de render, etc. (editable)
+```
+
+¿Fallos o ideas? Botón **💬 Opinión** en el editor, o https://github.com/pxrendio/editor-gameplays-airsoft/issues

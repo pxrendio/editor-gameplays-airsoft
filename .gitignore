@@ -1,0 +1,10 @@
+# Se descargan en el PC de cada usuario la primera vez
+motor/python/
+motor/ffmpeg/
+motor/_descargas/
+motor/paquetes/*.whl
+# Partidas de cada usuario
+proyectos/*
+!proyectos/.gitkeep
+__pycache__/
+*.pyc

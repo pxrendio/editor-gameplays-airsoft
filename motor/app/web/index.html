@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Editor de Gameplays</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+
+<!-- ============ INICIO ============ -->
+<section id="inicio">
+  <h1>🎯 Editor de Gameplays <small>RunCam + GoPro/DJI · v<span id="version"></span></small></h1>
+  <div class="cols">
+    <div class="caja">
+      <h2>Proyectos</h2>
+      <div id="lista-proyectos">Cargando…</div>
+    </div>
+    <div class="caja">
+      <h2>Nueva partida</h2>
+      <label>Nombre<input id="np-nombre" placeholder="Partida 13-dic Campo X"></label>
+      <label>Carpeta de la cámara de cuerpo (GoPro o DJI)
+        <div class="fila"><input id="np-gopro" placeholder="(opcional)"><button data-elegir="np-gopro">Elegir…</button></div>
+      </label>
+      <label>Carpeta de la RunCam (mira)
+        <div class="fila"><input id="np-runcam" placeholder="(opcional)"><button data-elegir="np-runcam">Elegir…</button></div>
+      </label>
+      <button id="np-crear" class="principal">Crear y analizar</button>
+      <p class="nota">¿Algo falla o tienes una idea? <a id="link-opinion" target="_blank">Cuéntalo aquí</a>.</p>
+      <p class="nota">Los vídeos originales no se copian ni se modifican. Lo que crea el editor (copias de revisión, análisis, exportados) se guarda en <code>EditorGameplay\proyectos</code>.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ EDITOR ============ -->
+<section id="editor" hidden>
+  <header>
+    <button id="btn-volver" title="Volver a proyectos">◀</button>
+    <b id="titulo"></b>
+    <span id="resumen"></span>
+    <span class="hueco"></span>
+    <button id="btn-montaje" title="Reproduce seguidos los momentos aceptados (V)">▶ Ver montaje</button>
+    <button id="btn-color">🎨 Color</button>
+    <button id="btn-sync">⏱ Sincronía</button>
+    <button id="btn-reanalizar">🔍 Detección</button>
+    <button id="btn-exportar" class="principal">⬇ Exportar</button>
+    <button id="btn-ayuda" title="Teclas (H)">⌨ Teclas</button>
+    <a class="boton" id="btn-opinion" target="_blank" title="Cuéntanos fallos o ideas">💬 Opinión</a>
+  </header>
+
+  <div id="cuerpo">
+    <aside id="panel-momentos">
+      <div class="filtros">
+        <button data-filtro="todos" class="activo">Todos</button>
+        <button data-filtro="pendiente">Pendientes</button>
+        <button data-filtro="si">Aceptados</button>
+        <button data-filtro="no">Descartados</button>
+      </div>
+      <div class="orden">Orden:
+        <select id="orden"><option value="tiempo">por tiempo</option><option value="puntuacion">por intensidad</option></select>
+      </div>
+      <div id="lista-momentos"></div>
+    </aside>
+
+    <main>
+      <div id="visor">
+        <video id="vid-gopro" class="grande" playsinline preload="auto"></video>
+        <video id="vid-runcam" class="pequeno" playsinline preload="auto" muted></video>
+        <audio id="aud-narr" preload="auto"></audio>
+        <div id="etq-grande" class="etq"></div>
+        <div id="etq-pequeno" class="etq"></div>
+        <div id="sin-video">Sin vídeo en este instante</div>
+        <div id="vineta"></div>
+        <div id="aviso-fin" hidden>Fin del momento · <b>A</b> aceptar · <b>X</b> descartar · <b>Enter</b> repetir</div>
+        <div id="cuenta" hidden></div>
+        <div id="grabando" hidden>● GRABANDO NARRACIÓN · R para parar</div>
+      </div>
+
+      <div id="controles">
+        <button id="btn-play" title="Espacio">▶</button>
+        <span id="reloj">0:00.0</span>
+        <span class="sep"></span>
+        <button data-cam="gopro" title="1: cámara de cuerpo desde aquí">1 · Cuerpo</button>
+        <button data-cam="runcam" title="2: Mira desde aquí">2 · Mira</button>
+        <button id="btn-ambas" title="B: ver las dos grandes">B · Ambas</button>
+        <span class="sep"></span>
+        <button id="btn-in" title="I">I · Entrada</button>
+        <button id="btn-out" title="O">O · Salida</button>
+        <span class="sep"></span>
+        <button id="btn-si" class="si" title="A">A · Aceptar</button>
+        <button id="btn-no" class="no" title="X">X · Descartar</button>
+        <button id="btn-narrar" title="R">R · Narrar</button>
+        <span class="hueco"></span>
+        <label class="mini">Vol <input id="vol" type="range" min="0" max="1" step="0.05" value="1"></label>
+        <label class="mini"><input id="auto-siguiente" type="checkbox" checked> seguir al siguiente</label>
+      </div>
+
+      <div id="detalle">
+        <div id="det-cabecera"></div>
+        <canvas id="barra-momento" height="70"></canvas>
+        <div class="fila">
+          <input id="nota" placeholder="Nota para este momento (p. ej. «baja a 80 m», «buen comentario»)">
+          <button id="btn-oir-narr" hidden>▶ Narración</button>
+          <button id="btn-borrar-narr" hidden>🗑 Narración</button>
+          <button id="btn-cams-auto" title="Volver a los cambios de cámara automáticos">↺ Cámaras auto</button>
+        </div>
+      </div>
+
+      <canvas id="linea" height="74"></canvas>
+    </main>
+  </div>
+</section>
+
+<!-- ============ MODALES ============ -->
+<div id="modal" hidden><div id="modal-caja"></div></div>
+<div id="toast" hidden></div>
+
+<script src="/web/app.js"></script>
+</body>
+</html>
