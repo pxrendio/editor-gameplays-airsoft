@@ -18,7 +18,27 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nucleo  # noqa: E402
 
 WEB = os.path.join(nucleo.APP_DIR, 'web')
-VERSION = '1.4'
+VERSION = '1.5'
+URL_VERSION = 'https://raw.githubusercontent.com/pxrendio/editor-gameplays-airsoft/main/motor/app/server.py'
+CANDADO_GUARDAR = threading.Lock()   # dos guardados a la vez no se pisan
+_VERSION_NUEVA = {}
+
+
+def version_nueva():
+    """Mira en GitHub si hay una version mas nueva. Sin internet o con error: None."""
+    if 't' in _VERSION_NUEVA and time.time() - _VERSION_NUEVA['t'] < 6 * 3600:
+        return _VERSION_NUEVA.get('v')
+    v = None
+    try:
+        import urllib.request
+        with urllib.request.urlopen(URL_VERSION, timeout=5) as r:
+            m = re.search(r"^VERSION = '([0-9.]+)'", r.read(200000).decode('utf-8', 'replace'), re.M)
+        if m and tuple(map(int, m.group(1).split('.'))) > tuple(map(int, VERSION.split('.'))):
+            v = m.group(1)
+    except Exception:
+        pass
+    _VERSION_NUEVA.update(t=time.time(), v=v)
+    return v
 
 
 # ----------------------------------------------------------------- trabajos en segundo plano
@@ -225,6 +245,10 @@ class Manejador(BaseHTTPRequestHandler):
             if ruta == '/api/recopilatorio':
                 p = nucleo.cargar(q['p'])
                 return self._json({'clips': nucleo.momentos_de_marcas(p, q['tipo'])})
+            if ruta == '/api/copias':
+                return self._json({'copias': nucleo.listar_copias(q['p'])})
+            if ruta == '/api/version_nueva':
+                return self._json({'actual': VERSION, 'nueva': version_nueva()})
             if ruta == '/api/config':
                 c = nucleo.config()
                 return self._json({'paletas': c['paletas'], 'version': VERSION, 'feedback_url': c.get('feedback_url'), 'web_proyecto': c.get('web_proyecto')})
@@ -308,34 +332,42 @@ class Manejador(BaseHTTPRequestHandler):
                 TRABAJO.lanzar('analizar', nombre, lambda av, ca: nucleo.analizar(nombre, av, ca, solo))
                 return self._json({'ok': True})
             if ruta == '/api/guardar':
-                p = nucleo.cargar(q['p'])
-                if 'momentos' in datos:
-                    p['momentos'] = datos['momentos']
-                if 'sync' in datos:   # ajustes manuales de sincronia {id: t0}
-                    for a in p['archivos']:
-                        if a['id'] in datos['sync']:
-                            a['t0'] = float(datos['sync'][a['id']])
-                            a['sync'] = dict(a.get('sync') or {}, metodo='manual')
-                if 'ajustes' in datos:
-                    p['ajustes'].update(datos['ajustes'])
-                if 'marcas' in datos:
-                    p['marcas'] = datos['marcas']
-                if 'marca' in datos:
-                    p['marca'].update(datos['marca'])
-                if 'camaras' in datos:   # activar/desactivar, renombrar, cambiar tipo
-                    for c in p['camaras']:
-                        nuevo = datos['camaras'].get(c['id'])
-                        if nuevo:
-                            for k in ('activa', 'nombre', 'tipo', 'sync'):
-                                if k in nuevo:
-                                    c[k] = nuevo[k]
-                            if c.get('tipo') not in nucleo.TIPOS_CAMARA:
-                                c['tipo'] = 'otra'
-                            c['sync'] = 'hora' if c.get('sync') == 'hora' else 'auto'
-                            c['nombre'] = str(c.get('nombre') or c['id'])[:30]
-                    if not any(c.get('activa', True) for c in p['camaras']):
-                        return self._error('Deja al menos una cámara activada')
-                nucleo.guardar(p)
+                with CANDADO_GUARDAR:
+                    p = nucleo.cargar(q['p'])
+                    if 'vista' in datos and isinstance(datos['vista'], dict):   # donde lo dejaste
+                        p['vista'] = datos['vista']
+                    if 'momentos' in datos:
+                        p['momentos'] = datos['momentos']
+                    if 'sync' in datos:   # ajustes manuales de sincronia {id: t0}
+                        for a in p['archivos']:
+                            if a['id'] in datos['sync']:
+                                a['t0'] = float(datos['sync'][a['id']])
+                                a['sync'] = dict(a.get('sync') or {}, metodo='manual')
+                    if 'ajustes' in datos:
+                        p['ajustes'].update(datos['ajustes'])
+                    if 'marcas' in datos:
+                        p['marcas'] = datos['marcas']
+                    if 'marca' in datos:
+                        p['marca'].update(datos['marca'])
+                    if 'camaras' in datos:   # activar/desactivar, renombrar, cambiar tipo
+                        for c in p['camaras']:
+                            nuevo = datos['camaras'].get(c['id'])
+                            if nuevo:
+                                for k in ('activa', 'nombre', 'tipo', 'sync'):
+                                    if k in nuevo:
+                                        c[k] = nuevo[k]
+                                if c.get('tipo') not in nucleo.TIPOS_CAMARA:
+                                    c['tipo'] = 'otra'
+                                c['sync'] = 'hora' if c.get('sync') == 'hora' else 'auto'
+                                c['nombre'] = str(c.get('nombre') or c['id'])[:30]
+                        if not any(c.get('activa', True) for c in p['camaras']):
+                            return self._error('Deja al menos una cámara activada')
+                    nucleo.copia_seguridad(q['p'])
+                    nucleo.guardar(p)
+                    return self._json({'ok': True})
+            if ruta == '/api/restaurar':
+                with CANDADO_GUARDAR:
+                    nucleo.restaurar_copia(q['p'], str(datos.get('archivo') or ''))
                 return self._json({'ok': True})
             if ruta == '/api/recalcular_camaras':
                 p = nucleo.cargar(q['p'])

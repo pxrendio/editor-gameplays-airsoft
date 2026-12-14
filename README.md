@@ -19,6 +19,8 @@
 - 💀 **Contador de kills** en pantalla y 🐢 **cámara lenta** en cada kill.
 - 🎵 Música de fondo, 🎬 intro y final, 🖼 miniatura automática y 💬 subtítulos automáticos para los verticales.
 - ⚡ Exporta con la tarjeta gráfica si tienes (opcional).
+- 💾 **Se guarda solo mientras editas**, con copias de seguridad automáticas, y al volver sigues donde lo dejaste.
+- 🆕 **Se actualiza con un doble clic** en `ACTUALIZAR.bat`, sin tocar tus partidas.
 - 💾 **Funciona desde un disco duro externo** en cualquier PC con Windows. Los vídeos originales no se tocan nunca.
 
 ## Cómo empezar (3 pasos)
@@ -57,6 +59,12 @@ Todas las teclas y trucos están en el [LEEME](LEEME.md).
 | ![Exportar](docs/img/4-exportar.png) | ![Vertical](docs/img/5-vertical.png) |
 
 *(Capturas hechas con vídeos de prueba)*
+
+## Actualizar a una versión nueva
+
+Cuando el editor te avise de que hay versión nueva, ciérralo y haz doble clic en **`ACTUALIZAR.bat`**. Tus partidas, tu música y lo ya instalado no se tocan.
+
+*¿Tienes una versión anterior a la 1.5 (no tiene `ACTUALIZAR.bat`)?* Descarga el zip de arriba, ábrelo y arrastra todo lo que hay dentro de `editor-gameplays-airsoft-main` encima de tu carpeta del editor, aceptando reemplazar. Tus partidas no se pierden. A partir de ahí ya puedes usar `ACTUALIZAR.bat`.
 
 ## Requisitos
 

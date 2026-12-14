@@ -139,3 +139,13 @@ label.mini input[type=color] { display:inline-block; width:44px; margin:0; }
 #contador-prev { position:absolute; z-index:3; pointer-events:none; background:rgba(0,0,0,.5); color:#fff; font:bold 14px Arial, sans-serif; line-height:1; }
 #ex-extras .fila { flex-wrap:wrap; margin:4px 0; }
 #ex-extras .fila input:not([type=checkbox]):not([type=range]) { min-width:160px; }
+
+/* v1.5: autoguardado, copias y aviso de versión */
+#estado-guardado { background: none; border: 1px solid transparent; font-size: 12px; padding: 3px 8px; white-space: nowrap; }
+#estado-guardado.guardado-ok { color: #7bd88f; }
+#estado-guardado.guardado-pend { color: #e8c468; }
+#estado-guardado.guardado-error { color: #ff6b6b; border-color: #ff6b6b; font-weight: bold; }
+#estado-guardado:hover { border-color: #555; }
+#aviso-version { background: #2d4a1f; border: 1px solid #6fbf4a; color: #e6ffd9; padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; }
+ul.copias { list-style: none; padding: 0; max-height: 50vh; overflow: auto; }
+ul.copias li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid #333; }

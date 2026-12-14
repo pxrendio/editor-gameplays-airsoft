@@ -13,3 +13,4 @@ __pycache__/
 musica/*
 !musica/.gitkeep
 motor/whisper/
+motor/_version_anterior_*/

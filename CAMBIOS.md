@@ -1,5 +1,12 @@
 # Cambios
 
+## v1.5 · 14-dic-2026
+- 💾 **Todo se guarda solo mientras editas**: aceptar, descartar, recortes, cámaras, marcas, color, extras de exportación… Arriba ves «✓ Guardado». Si el disco se desconecta sale «⚠ Sin guardar» y lo reintenta solo cada 3 segundos. Si cierras el navegador de golpe, lo último también se guarda.
+- ↩ **Sigues donde lo dejaste**: al abrir un proyecto vuelves al mismo fragmento, la misma posición y los mismos filtros.
+- 🕘 **Copias de seguridad automáticas**: cada 5 minutos de edición se guarda una copia del proyecto (las 20 últimas, en `proyectos\<partida>\copias`). Clic en «✓ Guardado» para verlas y volver a una con un botón.
+- 🆕 **`ACTUALIZAR.bat`**: doble clic y se baja la última versión. No toca tus partidas, tu música ni lo ya instalado, y guarda el programa anterior en `motor\_version_anterior_<versión>`.
+- La pantalla de inicio avisa cuando hay una versión nueva.
+
 ## v1.4 · 14-dic-2026
 - 💀 **Contador de kills** arriba a la derecha (horizontal y vertical, pequeño). Sube solo con cada marca K. Si tu logo está en esa esquina, se coloca debajo. Se puede quitar en «Nombre y logo» o al exportar.
 - 🐢 **Cámara lenta en cada kill** (a mitad, 3 o 4 veces más lento). No se aplica a momentos con narración.

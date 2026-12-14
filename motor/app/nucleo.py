@@ -229,6 +229,65 @@ def guardar(p):
     escribir_json(ruta_json(p['nombre']), p)
 
 
+# ----------------------------------------------------------------- copias de seguridad
+# Cada vez que se guarda, si la ultima copia tiene mas de COPIA_CADA segundos, se copia
+# el proyecto.json ANTERIOR a proyectos/<p>/copias/. Se guardan las ultimas COPIAS_MAX.
+COPIA_CADA = 5 * 60
+COPIAS_MAX = 20
+
+
+def dir_copias(nombre):
+    return os.path.join(dir_proyecto(nombre), 'copias')
+
+
+def listar_copias(nombre):
+    d = dir_copias(nombre)
+    if not os.path.isdir(d):
+        return []
+    fs = sorted((x for x in os.listdir(d) if x.startswith('proyecto_') and x.endswith('.json')), reverse=True)
+    res = []
+    for x in fs:
+        try:
+            q = leer_json(os.path.join(d, x))
+            res.append({'archivo': x, 'fecha': time.strftime('%d/%m/%Y %H:%M', time.localtime(os.path.getmtime(os.path.join(d, x)))),
+                        'momentos': len(q.get('momentos', [])), 'aceptados': sum(1 for m in q.get('momentos', []) if m.get('estado') == 'si'),
+                        'marcas': len(q.get('marcas', []))})
+        except Exception:
+            pass   # copia danada: no se ofrece
+    return res
+
+
+def copia_seguridad(nombre, forzar=False):
+    origen = ruta_json(nombre)
+    if not os.path.exists(origen):
+        return None
+    d = dir_copias(nombre)
+    os.makedirs(d, exist_ok=True)
+    fs = sorted(x for x in os.listdir(d) if x.startswith('proyecto_') and x.endswith('.json'))
+    if fs and not forzar and time.time() - os.path.getmtime(os.path.join(d, fs[-1])) < COPIA_CADA:
+        return None
+    destino = os.path.join(d, time.strftime('proyecto_%Y%m%d_%H%M%S.json'))
+    shutil.copy2(origen, destino)
+    os.utime(destino, None)   # fecha = cuando se hizo la copia
+    for x in fs[:max(0, len(fs) + 1 - COPIAS_MAX)]:
+        try:
+            os.remove(os.path.join(d, x))
+        except OSError:
+            pass
+    return destino
+
+
+def restaurar_copia(nombre, archivo):
+    archivo = os.path.basename(archivo)
+    ruta = os.path.join(dir_copias(nombre), archivo)
+    if not (archivo.startswith('proyecto_') and os.path.exists(ruta)):
+        raise ValueError('No encuentro esa copia')
+    q = leer_json(ruta)                 # comprueba que se puede leer antes de tocar nada
+    copia_seguridad(nombre, forzar=True)  # por si te arrepientes de restaurar
+    q['nombre'] = nombre
+    escribir_json(ruta_json(nombre), q)
+
+
 # ----------------------------------------------------------------- camaras
 
 def camaras(p, solo_activas=False):

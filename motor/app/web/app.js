@@ -136,6 +136,7 @@ function esperarTrabajo(alAcabar) {
 
 // ---------------------------------------------------------------- proyecto
 async function abrirProyecto(nombre) {
+  if (P) await volcar();
   P = await api('/api/proyecto?p=' + encodeURIComponent(nombre));
   $('#inicio').hidden = true; $('#editor').hidden = false;
   $('#titulo').textContent = P.nombre;
@@ -150,8 +151,11 @@ async function abrirProyecto(nombre) {
   actual = -1; deshacer = [];
   montarCamaras();
   pintarLista(); pintarMarcas(); redimensionar(); aplicarColor(); actualizarMarcaPrev();
-  const prim = P.momentos.findIndex(m => m.estado === 'pendiente');
-  seleccionar(prim >= 0 ? prim : 0, false);
+  PEND.clear(); estadoGuardado('ok');
+  if (!restaurarVista()) {
+    const prim = P.momentos.findIndex(m => m.estado === 'pendiente');
+    seleccionar(prim >= 0 ? prim : 0, false);
+  }
 }
 
 function montarCamaras() {
@@ -179,12 +183,105 @@ function resumen() {
   $('#resumen').textContent = `${fmt(P.duracion, 0)} de partida · ${n - pend} de ${n} fragmentos revisados · ${si.length} aceptados (${fmt(dur, 0)} de montaje) · ${(P.marcas || []).length} marcas`;
 }
 
-let guardarH = null;
-function guardar() {
-  clearTimeout(guardarH);
-  guardarH = setTimeout(() => api('/api/guardar?p=' + encodeURIComponent(P.nombre), { momentos: P.momentos }).catch(e => toast('No se pudo guardar: ' + e.message)), 500);
-  resumen();
+// ---------------------------------------------------------------- autoguardado
+// Todo lo que cambias se apunta aquí y se guarda solo en el proyecto (~0,4 s después).
+// Si falla (disco desconectado…), lo reintenta cada 3 s y lo avisa arriba.
+const PEND = new Set();
+let guardH = null, guardando = null, reintentoH = null;
+function cuerpoGuardado(claves) {
+  const d = {};
+  for (const k of claves) {
+    if (k === 'momentos') d.momentos = P.momentos;
+    else if (k === 'marcas') d.marcas = P.marcas || [];
+    else if (k === 'ajustes') d.ajustes = P.ajustes;
+    else if (k === 'marca') d.marca = { contador: P.marca.contador };
+    else if (k === 'vista') d.vista = P.vista || {};
+  }
+  return d;
 }
+function estadoGuardado(e) {
+  const el = $('#estado-guardado'); if (!el) return;
+  el.className = 'guardado-' + e;
+  el.textContent = e === 'ok' ? '✓ Guardado' : e === 'pend' ? '● Guardando…' : '⚠ Sin guardar';
+  el.title = e === 'error' ? 'No he podido guardar (¿disco desconectado?). Lo sigo intentando solo cada 3 s. Clic: copias de seguridad.'
+    : 'Todo se guarda solo mientras editas. Clic: copias de seguridad.';
+}
+function marcarCambio(...claves) {
+  if (!P) return;
+  claves.forEach(c => PEND.add(c));
+  if (claves.some(c => c !== 'vista')) estadoGuardado('pend');
+  clearTimeout(guardH); guardH = setTimeout(volcar, 400);
+}
+async function volcar() {
+  clearTimeout(guardH); clearTimeout(reintentoH);
+  if (guardando) { await guardando; if (PEND.size) return volcar(); return; }
+  if (!P || !PEND.size) return;
+  const claves = [...PEND], nombre = P.nombre; PEND.clear();
+  guardando = api('/api/guardar?p=' + encodeURIComponent(nombre), cuerpoGuardado(claves))
+    .then(() => { if (!PEND.size) estadoGuardado('ok'); })
+    .catch(() => {
+      claves.forEach(c => PEND.add(c)); estadoGuardado('error');
+      reintentoH = setTimeout(volcar, 3000);
+    })
+    .finally(() => { guardando = null; });
+  return guardando;
+}
+// al cerrar la pestaña o el navegador: lo pendiente se manda igualmente
+function volcarAlSalir() {
+  if (!P) return;
+  guardarVista();
+  if (!PEND.size) return;
+  const cuerpo = JSON.stringify(cuerpoGuardado([...PEND]));
+  if (navigator.sendBeacon('/api/guardar?p=' + encodeURIComponent(P.nombre), new Blob([cuerpo], { type: 'application/json' }))) PEND.clear();
+}
+addEventListener('pagehide', volcarAlSalir);
+addEventListener('beforeunload', volcarAlSalir);
+document.addEventListener('visibilitychange', () => { if (document.hidden) volcarAlSalir(); });
+
+// dónde lo dejaste: fragmento, posición, filtros y orden
+function guardarVista() {
+  if (!P || P.estado !== 'listo') return;
+  const m = P.momentos[actual];
+  const v = { i: actual, ini: m ? m.ini : null, T: Math.round(T * 10) / 10, filtro, filtroInt, orden: $('#orden').value };
+  const ant = P.vista || {};
+  if (ant.i === v.i && ant.filtro === v.filtro && ant.filtroInt === v.filtroInt && ant.orden === v.orden && Math.abs((ant.T || 0) - v.T) < 1) return;
+  P.vista = v; PEND.add('vista');
+}
+setInterval(() => { guardarVista(); if (PEND.size && !guardando) volcar(); }, 5000);
+function restaurarVista() {
+  const v = P.vista;
+  if (!v || !P.momentos.length) return false;
+  if (v.filtro) { filtro = v.filtro; $$('#f-estado button').forEach(x => x.classList.toggle('activo', x.dataset.filtro === filtro)); }
+  if (v.filtroInt) { filtroInt = v.filtroInt; $$('#f-intensidad button').forEach(x => x.classList.toggle('activo', x.dataset.int === filtroInt)); }
+  if (v.orden && [...$('#orden').options].some(o => o.value === v.orden)) $('#orden').value = v.orden;
+  let i = v.ini != null ? P.momentos.findIndex(m => Math.abs(m.ini - v.ini) < 0.05) : -1;
+  if (i < 0) i = Math.min(P.momentos.length - 1, Math.max(0, v.i || 0));
+  seleccionar(i, false);
+  const m = P.momentos[i];
+  if (v.T != null && m && v.T >= m.ini && v.T <= m.fin) buscar(v.T);
+  toast('↩ Sigues donde lo dejaste', 1800);
+  return true;
+}
+
+async function dialogoCopias() {
+  await volcar();
+  const j = await api('/api/copias?p=' + encodeURIComponent(P.nombre));
+  const filas = j.copias.map(c => `<li><span><b>${esc(c.fecha)}</b> · ${c.aceptados} aceptados de ${c.momentos} · ${c.marcas} marcas</span>
+    <button data-rest="${esc(c.archivo)}">Volver a esta</button></li>`).join('');
+  modal(`<h2>🕘 Copias de seguridad</h2>
+    <p class="nota">Todo lo que haces se guarda solo. Además, cada 5 minutos de edición se hace una copia del proyecto (se guardan las 20 últimas).
+    Si algo se ha estropeado, vuelve a una copia: la situación actual también se guarda como copia, así que puedes deshacerlo.</p>
+    ${filas ? `<ul class="copias">${filas}</ul>` : '<p>Aún no hay copias: se crean solas mientras editas.</p>'}
+    <div class="fila"><span class="hueco"></span><button onclick="cerrarModal()">Cerrar</button></div>`);
+  $$('[data-rest]').forEach(b => b.onclick = async () => {
+    try {
+      await api('/api/restaurar?p=' + encodeURIComponent(P.nombre), { archivo: b.dataset.rest });
+      cerrarModal(); const n = P.nombre; P = null; await abrirProyecto(n); toast('✔ Copia recuperada');
+    } catch (e) { alerta('No se pudo recuperar: ' + e.message); }
+  });
+}
+
+function guardar() { marcarCambio('momentos'); resumen(); }
 function instantanea() { deshacer.push(JSON.stringify(P.momentos)); if (deshacer.length > 80) deshacer.shift(); }
 
 // ---------------------------------------------------------------- lista de momentos
@@ -589,10 +686,8 @@ function undo() {
 }
 
 // ---------------------------------------------------------------- marcas (kill, divertido, épico)
-let guardarMarcasH = null;
 function guardarMarcas() {
-  clearTimeout(guardarMarcasH);
-  guardarMarcasH = setTimeout(() => api('/api/guardar?p=' + encodeURIComponent(P.nombre), { marcas: P.marcas }).catch(e => toast('No se pudo guardar: ' + e.message)), 300);
+  marcarCambio('marcas');
   pintarMarcas(); resumen();
 }
 function ponerMarca(tipo) {
@@ -701,7 +796,7 @@ $('#btn-no').onclick = () => marcar('no');
 $('#btn-in').onclick = () => ponerEntrada(T);
 $('#btn-out').onclick = () => ponerSalida(T);
 $('#btn-ambas').onclick = () => { ambas = !ambas; $('#btn-ambas').classList.toggle('activo', ambas); layoutClave = ''; };
-$('#btn-volver').onclick = () => { play(false); P = null; cargarInicio(); };
+$('#btn-volver').onclick = async () => { play(false); guardarVista(); await volcar(); if (PEND.size) return alerta('No he podido guardar los últimos cambios. Comprueba que el disco sigue conectado y vuelve a intentarlo.'); P = null; cargarInicio(); };
 $('#btn-montaje').onclick = () => {
   const primero = P.momentos.findIndex(m => m.estado === 'si');
   if (primero < 0) return toast('Acepta algún momento primero (A)');
@@ -844,6 +939,7 @@ async function pintarExtras() {
       <span class="nota">${EXTRAS.gpu ? 'Encontrada: ' + esc(EXTRAS.gpu.marca) + '. Si falla, sigue sola con el procesador.' : 'No hay tarjeta compatible en este PC: se usa el procesador.'}</span></div>
     <p class="nota">La cámara lenta no se aplica a los momentos con narración (la voz no puede ir lenta). La música va baja, por debajo del juego y de tu voz; usa música libre de derechos. Las canciones se guardan en la carpeta <code>EditorGameplay\\musica</code>.</p>`;
   cont.querySelectorAll('input:not([type=checkbox]):not([type=range]):not([type=file])').forEach(i => i.onkeydown = e => e.stopPropagation());
+  cont.onchange = cont.oninput = e => { if (e.target.type === 'file') return; leerExtras(); marcarCambio('ajustes', 'marca'); };
   $('#ex-subir-mus').onclick = () => $('#ex-musfile').click();
   $('#ex-musfile').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
@@ -970,7 +1066,7 @@ function dialogoColor() {
   });
   $('#c-vin').onchange = e => { P.ajustes.vineta = e.target.checked; guardarAjustes(); aplicarColor(); };
 }
-function guardarAjustes() { api('/api/guardar?p=' + encodeURIComponent(P.nombre), { ajustes: { paleta: P.ajustes.paleta, vineta: P.ajustes.vineta } }).catch(e => toast(e.message)); }
+function guardarAjustes() { marcarCambio('ajustes'); }
 $('#btn-color').onclick = dialogoColor;
 
 // ---------------------------------------------------------------- nombre de operador y logo
@@ -1162,6 +1258,13 @@ $('#btn-marca').onclick = dialogoMarca;
 // ---------------------------------------------------------------- arranque
 api('/api/config').then(c => { CONFIG = c; $('#version').textContent = c.version; aplicarColor();
   const fb = (c.feedback_url || '#'); $('#btn-opinion').href = fb; $('#link-opinion').href = fb; }).catch(() => { });
+$('#estado-guardado').onclick = () => P && dialogoCopias().catch(e => alerta(e.message));
+api('/api/version_nueva').then(v => {
+  if (!v.nueva) return;
+  const a = $('#aviso-version');
+  a.innerHTML = `🆕 Hay una versión nueva del editor (<b>v${esc(v.nueva)}</b>, tienes la v${esc(v.actual)}). Cierra esta ventana y haz doble clic en <b>ACTUALIZAR.bat</b>: tus proyectos no se tocan.`;
+  a.hidden = false;
+}).catch(() => { });
 requestAnimationFrame(bucle);
 cargarInicio().catch(e => alerta(e.message));
 // si el servidor ya estaba con un trabajo (p. ej. recargaste la página), muéstralo

@@ -23,22 +23,26 @@ Notas técnicas para quien modifique el editor (Saul o Claude). Mantener este ar
 - `clip_tarjeta` (intro/final), `poner_musica` (después de unir, solo recodifica audio), `hacer_miniatura` (fotograma del clip con más puntuación).
 - Subtítulos: whisper.cpp `whisper-bin-x64.zip` (GitHub, última release o v1.8.2) + `ggml-small.bin` (HuggingFace) en `motor/whisper/`; `transcribir` → SRT corto (`-ml 22 -sow`) → ASS → `ass=` quemado (ffmpeg con cwd en la carpeta temporal para evitar rutas de Windows). **No probado en Windows** desde el entorno de Claude (HuggingFace bloqueado); el quemado sí se probó con texto de ejemplo.
 
+## Autoguardado, copias y actualización (v1.5)
+- app.js: todo cambio llama a `marcarCambio(claves…)` (momentos, marcas, ajustes, marca, vista); `volcar()` manda solo esas claves a `/api/guardar` ~0,4 s después, una petición a la vez, y reintenta cada 3 s si falla. Indicador `#estado-guardado`. Al cerrar/ocultar la página se manda lo pendiente con `navigator.sendBeacon`.
+- `vista` = {i, ini, T, filtro, filtroInt, orden}: se apunta cada 5 s si cambia y se restaura en `abrirProyecto` (`restaurarVista`).
+- server.py: `/api/guardar` va bajo `CANDADO_GUARDAR`; antes de escribir, `nucleo.copia_seguridad` copia el proyecto.json anterior a `copias/` si la última copia tiene más de 5 min (máx. 20). `/api/copias` y `/api/restaurar` (restaurar hace antes una copia forzada).
+- `/api/version_nueva` lee `VERSION` del server.py de `main` en raw.githubusercontent (caché 6 h, sin internet = nada) y el inicio muestra el aviso.
+- `ACTUALIZAR.bat` → `motor/actualizar.ps1`: baja main.zip, copia `motor/app` y `motor/config` a `motor/_version_anterior_<v>`, sustituye app, config y los scripts/textos de la raíz. No toca proyectos, musica, python, ffmpeg ni whisper. El propio ACTUALIZAR.bat no se sustituye mientras corre.
+
 ## Modelo de datos (`proyectos/<p>/proyecto.json`)
 - Tiempo **global** en segundos desde el inicio de la sesión. Archivo: `global = t0 + t_local * (1 + deriva)`.
 - `camaras[]`: id (`c1`…`c4`; proyectos antiguos `gopro`/`runcam`), nombre, tipo (`cuerpo`/`mira`/`otra`), carpeta, activa, sync (`auto`/`hora`).
 - `archivos[]`: id (`<cam>_NNN`), cam, ruta (relativa a EditorGameplay si está en el mismo disco), dur, fps, códec, t0, deriva, sync.
 - `momentos[]`: id, ini, fin, tipo (`disparos`/`voz`/`manual`/`tranquilo`), intensidad (`alta`/`media`/`baja`), estado (`pendiente`/`si`/`no`), camaras[] (`{t, cam}` = desde t se ve esa cámara), disparos[], nota, narracion (wav), narr_off.
 - `ajustes.extras`: últimas opciones de Exportar.
+- `vista`: dónde se quedó la edición (ver arriba).
 - `marca`: contador, activa, nombre, color, tam, x, y, sombra, logo, logo_tam, logo_x, logo_y, logo_opacidad (posiciones relativas 0–1; tamaños relativos al lado corto).
 - Se escribe de forma atómica (`.tmp` + replace) para no corromperlo si se desenchufa el disco.
 
 ## Ideas apuntadas para siguientes versiones
-- Transcripción con Whisper (detectar «¡tocado!», subtítulos automáticos para shorts).
+- Detectar «¡tocado!» con la transcripción.
 - Narración continua sobre todo el montaje (ahora es por momento).
-- Música de fondo y rótulos/títulos.
-- Velocidad lenta (cámara lenta) en las kills marcadas.
-- Contador de kills en pantalla; intro/outro; miniatura automática.
-- Codificación por GPU (NVENC/QSV/AMF) para exportar más rápido en el portátil.
 
 ## Probar sin Windows
 Con ffmpeg y numpy instalados: `python3 motor/app/server.py --sin-navegador` y abrir http://127.0.0.1:8765.
@@ -46,5 +50,6 @@ Con ffmpeg y numpy instalados: `python3 motor/app/server.py --sin-navegador` y a
 ## Publicar una versión nueva
 Repositorio: https://github.com/pxrendio/editor-gameplays-airsoft
 1. Cambiar `VERSION` en `motor/app/server.py` y apuntar los cambios en `CAMBIOS.md`.
-2. Crear el zip `EditorGameplay.zip` con la carpeta `EditorGameplay/` (sin `motor/python`, `motor/ffmpeg` ni partidas; con `motor/paquetes/numpy-…whl`).
-3. Desde la v1.4 el README descarga directamente la rama `main` (`archive/refs/heads/main.zip`): basta con hacer push. numpy se baja de PyPI con comprobación. Una Release es opcional (este entorno no puede crearlas).
+2. Hacer push a `main`: el aviso de versión nueva sale solo en los editores instalados y `ACTUALIZAR.bat` baja esa versión.
+3. (Opcional) zip `EditorGameplay.zip` con la carpeta `EditorGameplay/` (sin `motor/python`, `motor/ffmpeg` ni partidas; con `motor/paquetes/numpy-…whl`).
+4. Desde la v1.4 el README descarga directamente la rama `main` (`archive/refs/heads/main.zip`): basta con hacer push. numpy se baja de PyPI con comprobación. Una Release es opcional (este entorno no puede crearlas).

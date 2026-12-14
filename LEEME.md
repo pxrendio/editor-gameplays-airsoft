@@ -37,6 +37,9 @@ Funciona igual en el PC de casa que en el portátil aunque el disco cambie de le
     - 💬 **Subtítulos automáticos** en los verticales: la primera vez pulsa *Preparar subtítulos* (descarga ~500 MB, necesita internet esa vez). Tardan un poco más en exportar.
     - ⚡ **Tarjeta gráfica**: exporta mucho más rápido si tu PC tiene una NVIDIA, Intel o AMD compatible. Si no hay, la casilla sale apagada; si falla, sigue sola con el procesador.
 
+12. **Se guarda solo**: todo lo que haces se guarda en el proyecto al momento (arriba pone «✓ Guardado»). No hay botón de guardar. Al volver a abrir la partida sigues en el mismo fragmento y con los mismos filtros.
+13. **Copias de seguridad**: cada 5 minutos de edición se hace una copia (las 20 últimas). Clic en «✓ Guardado» → *Volver a esta*. Lo que tenías justo antes también se guarda como copia, así que se puede deshacer.
+
 ## 3. Teclas
 
 | Tecla | Qué hace |
@@ -61,6 +64,9 @@ Funciona igual en el PC de casa que en el portátil aunque el disco cambie de le
 
 ## 4. Si algo va mal
 
+- **Arriba pone «⚠ Sin guardar»**: el disco se ha desconectado o no deja escribir. No cierres el editor: vuelve a conectar el disco y se guarda solo en unos segundos.
+- **Quiero la versión nueva**: cierra el editor y doble clic en `ACTUALIZAR.bat`. Si algo falla después, el programa anterior está en `motor\_version_anterior_<versión>`. Si habías cambiado `motor\config\configuracion.json` a mano, tu versión también está ahí.
+
 - **Windows dice «Hay un problema con esta unidad»** o el editor avisa de que no puede escribir: cierra el editor, Explorador → clic derecho en el disco → Propiedades → Herramientas → Comprobar → Reparar. Expulsa siempre el disco con seguridad antes de desenchufarlo. Si se repite, cambia de puerto USB o de cable.
 - **Algún vídeo dañado**: al final del análisis te dice cuáles. El resto se puede editar igual. Tras reparar el disco, *🔍 Detección → Reanalizar vídeos* vuelve a intentar solo los que fallaron.
 
@@ -76,9 +82,11 @@ Funciona igual en el PC de casa que en el portátil aunque el disco cambie de le
 ```
 EditorGameplay\
   ABRIR_EDITOR.bat            ← lo único que tienes que abrir
+  ACTUALIZAR.bat              ← baja la última versión (sin tocar tus partidas)
   LEEME.md                    ← este archivo
   CAMBIOS.md                  ← historial de versiones
   proyectos\<partida>\        ← análisis, copias de revisión, narraciones y exportados
+    copias\                   ← copias de seguridad automáticas del proyecto
   musica\                     ← canciones para la música de fondo
   motor\                      ← el programa (no hace falta tocarlo)
     config\configuracion.json ← paletas, calidad de render, etc. (editable)
