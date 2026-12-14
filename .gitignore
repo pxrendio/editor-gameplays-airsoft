@@ -8,3 +8,8 @@ proyectos/*
 !proyectos/.gitkeep
 __pycache__/
 *.pyc
+
+# Música de cada usuario
+musica/*
+!musica/.gitkeep
+motor/whisper/

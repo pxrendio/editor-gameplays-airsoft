@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nucleo  # noqa: E402
 
 WEB = os.path.join(nucleo.APP_DIR, 'web')
-VERSION = '1.3'
+VERSION = '1.4'
 
 
 # ----------------------------------------------------------------- trabajos en segundo plano
@@ -219,6 +219,9 @@ class Manejador(BaseHTTPRequestHandler):
                 return self._json({'proyectos': nucleo.listar_proyectos(), 'base': nucleo.BASE_DIR})
             if ruta == '/api/proyecto':
                 return self._json(proyecto_para_web(q['p']))
+            if ruta == '/api/extras':
+                g = nucleo.detectar_gpu()
+                return self._json({'gpu': g, 'musica': nucleo.listar_musica(), 'subtitulos': nucleo.whisper_listo()})
             if ruta == '/api/recopilatorio':
                 p = nucleo.cargar(q['p'])
                 return self._json({'clips': nucleo.momentos_de_marcas(p, q['tipo'])})
@@ -272,7 +275,22 @@ class Manejador(BaseHTTPRequestHandler):
                 with open(os.path.join(d, que + '.png'), 'wb') as f:
                     f.write(cuerpo)
                 return self._json({'ok': True})
+            if ruta == '/api/musica':
+                # subir una cancion a la carpeta «musica» del editor
+                nombre = os.path.basename(q.get('nombre') or '')
+                if not nombre.lower().endswith(nucleo.EXT_MUSICA):
+                    return self._error('Formato de música no válido (mp3, wav, m4a, aac, ogg, flac)')
+                cuerpo = self._leer_cuerpo()
+                if len(cuerpo) > 200 * 1024 * 1024:
+                    return self._error('Archivo demasiado grande (máx. 200 MB)')
+                os.makedirs(nucleo.MUSICA_DIR, exist_ok=True)
+                with open(os.path.join(nucleo.MUSICA_DIR, nombre), 'wb') as f:
+                    f.write(cuerpo)
+                return self._json({'ok': True, 'musica': nucleo.listar_musica()})
             datos = json.loads(self._leer_cuerpo() or b'{}')
+            if ruta == '/api/preparar_subtitulos':
+                TRABAJO.lanzar('subtitulos', q.get('p') or '', lambda av, ca: nucleo.preparar_whisper(av, ca))
+                return self._json({'ok': True})
             if ruta == '/api/proyectos':
                 cams = datos.get('camaras')
                 if cams is None:   # formato antiguo

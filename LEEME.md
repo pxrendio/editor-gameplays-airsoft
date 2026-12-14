@@ -29,6 +29,13 @@ Funciona igual en el PC de casa que en el portátil aunque el disco cambie de le
 8. **🏷 Nombre y logo**: escribe tu nombre de operador, sube tu logo (mejor PNG con fondo transparente) y arrástralos donde quieras. Ves cómo queda en horizontal y en vertical.
 9. **R · Narrar**: graba tu voz encima del fragmento con tu micro. La primera vez te pregunta qué micro usar. **Usa cascos.** Si te equivocas, vuelve a pulsar R y se queda la última toma.
 10. **⬇ Exportar**: vídeo largo horizontal (YouTube) o vertical, cada momento como clip corto vertical (TikTok, Reels, Shorts) y **recopilatorios** de tus marcas (kills, divertidos, épicos). El vertical puede ser *mira arriba + cuerpo abajo*, *imagen entera con fondo desenfocado* o *recorte al centro*. Sale en `EditorGameplay\proyectos\<partida>\exportados`.
+11. **Extras al exportar** (se recuerdan para la próxima vez):
+    - 💀 **Contador de kills** arriba a la derecha: sube solo con cada K que marcaste.
+    - 🐢 **Cámara lenta** en cada kill (no en los momentos con narración).
+    - 🎵 **Música de fondo**: *Añadir canción…* la copia a la carpeta `EditorGameplay\musica`. Usa música libre de derechos o YouTube/TikTok te pueden quitar el sonido.
+    - 🎬 **Intro y final** y 🖼 **miniatura**: van en los vídeos largos y en los recopilatorios. La miniatura sale como `.jpg` al lado del vídeo.
+    - 💬 **Subtítulos automáticos** en los verticales: la primera vez pulsa *Preparar subtítulos* (descarga ~500 MB, necesita internet esa vez). Tardan un poco más en exportar.
+    - ⚡ **Tarjeta gráfica**: exporta mucho más rápido si tu PC tiene una NVIDIA, Intel o AMD compatible. Si no hay, la casilla sale apagada; si falla, sigue sola con el procesador.
 
 ## 3. Teclas
 
@@ -72,6 +79,7 @@ EditorGameplay\
   LEEME.md                    ← este archivo
   CAMBIOS.md                  ← historial de versiones
   proyectos\<partida>\        ← análisis, copias de revisión, narraciones y exportados
+  musica\                     ← canciones para la música de fondo
   motor\                      ← el programa (no hace falta tocarlo)
     config\configuracion.json ← paletas, calidad de render, etc. (editable)
 ```

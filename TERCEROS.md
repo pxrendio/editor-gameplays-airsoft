@@ -9,3 +9,5 @@ El Editor de Gameplays usa estas herramientas libres. Gracias a sus autores.
 | [NumPy](https://numpy.org) 2.2.6 | Análisis de audio | BSD 3-Clause | Va dentro del zip (`motor/paquetes`) o se descarga de PyPI |
 
 FFmpeg es un proyecto independiente: el editor solo lo usa como programa externo y no modifica su código. Su código fuente está en https://ffmpeg.org/download.html.
+
+- **whisper.cpp** (MIT, ggml-org) y el modelo Whisper *small* (MIT, OpenAI) para los subtítulos: se descargan solo si los activas.

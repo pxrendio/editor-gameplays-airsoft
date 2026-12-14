@@ -136,3 +136,6 @@ input[type=color] { width:44px; height:28px; padding:2px; }
 .grupo h3 { font-size:14px; margin:6px 0; }
 .grupo label.mini { display:flex; margin:5px 0; }
 label.mini input[type=color] { display:inline-block; width:44px; margin:0; }
+#contador-prev { position:absolute; z-index:3; pointer-events:none; background:rgba(0,0,0,.5); color:#fff; font:bold 14px Arial, sans-serif; line-height:1; }
+#ex-extras .fila { flex-wrap:wrap; margin:4px 0; }
+#ex-extras .fila input:not([type=checkbox]):not([type=range]) { min-width:160px; }

@@ -791,27 +791,84 @@ function dialogoExportar() {
         <option value="recorte">Recortar el centro y llenar la pantalla</option>
       </select>
     </div>
+    <div class="grupo" id="ex-extras"><h3>Extras</h3><p class="nota">Cargando…</p></div>
     <label>Fotogramas por segundo <select id="ex-fps"><option>30</option><option>60</option></select></label>
     <p class="nota">${mk.activa ? '🏷 Lleva tu nombre/logo encima.' : '🏷 Sin nombre ni logo (puedes ponerlos en «Nombre y logo»).'} El sonido es el de la cámara principal; la narración (si la grabaste) va encima y baja sola el sonido del juego. En un portátil flojo el render tarda: mejor en el PC de casa.</p>
     <div class="fila"><span class="hueco"></span><button onclick="cerrarModal()">Cancelar</button><button class="principal" id="ex-ok">Exportar</button></div>`);
   if ([...$('#ex-estilo').options].some(o => o.value === estiloDef)) $('#ex-estilo').value = estiloDef;
+  pintarExtras();
   $('#ex-ok').onclick = async () => {
     const recop_formatos = [$('#ex-rh').checked && 'h', $('#ex-rv').checked && 'v'].filter(Boolean);
     const op = { montaje_h: $('#ex-mh').checked, montaje_v: $('#ex-mv').checked, sueltos_v: $('#ex-sv').checked, sueltos_h: $('#ex-sh').checked, fps: +$('#ex-fps').value,
       estilo_v: $('#ex-estilo').value, recop_tipos: $$('[data-recop]').filter(x => x.checked).map(x => x.dataset.recop), recop_formatos };
     if (!op.montaje_h && !op.montaje_v && !op.sueltos_v && !op.sueltos_h && !op.recop_tipos.length) return toast('Marca qué quieres exportar');
     if (op.recop_tipos.length && !recop_formatos.length) return toast('Elige horizontal o vertical para el recopilatorio');
+    if ($('#ex-subs') && $('#ex-subs').checked && !EXTRAS.subtitulos) return toast('Primero pulsa «Preparar subtítulos»');
+    Object.assign(op, leerExtras());
     localStorage.setItem('estilo_v', op.estilo_v);
     try {
-      await api('/api/guardar?p=' + encodeURIComponent(P.nombre), { momentos: P.momentos, marcas: P.marcas });
+      await api('/api/guardar?p=' + encodeURIComponent(P.nombre), { momentos: P.momentos, marcas: P.marcas, marca: { contador: P.marca.contador }, ajustes: { extras: P.ajustes.extras } });
       await api('/api/exportar?p=' + encodeURIComponent(P.nombre), op);
       esperarTrabajo(res => {
-        modal(`<h2>✔ Exportado</h2><ul>${(res || []).map(f => `<li><code>${esc(f)}</code></li>`).join('')}</ul>
+        modal(`<h2>✔ Exportado</h2><ul>${(res || []).map(f => f.startsWith('⚠') ? `<li class="medio">${esc(f)}</li>` : `<li><code>${esc(f)}</code></li>`).join('')}</ul>
           <div class="fila"><span class="hueco"></span><button id="ex-abrir">Abrir carpeta</button><button onclick="cerrarModal()">Cerrar</button></div>`);
         $('#ex-abrir').onclick = () => api('/api/abrir?p=' + encodeURIComponent(P.nombre), {});
       });
     } catch (e) { alerta(e.message); }
   };
+}
+
+// ---------------------------------------------------------------- extras de exportación
+let EXTRAS = { gpu: null, musica: [], subtitulos: false };
+async function pintarExtras() {
+  try { EXTRAS = await api('/api/extras'); } catch (e) { }
+  const cont = $('#ex-extras'); if (!cont) return;
+  const x = Object.assign({ lenta: false, lenta_factor: 0.5, musica: '', mus_on: false, musica_vol: 0.15, intro: false, outro: false, intro_texto: '', outro_texto: '¡Gracias por ver!',
+    outro_sub: 'Suscríbete para más partidas', miniatura: true, miniatura_texto: '', subtitulos: false, gpu: false }, P.ajustes.extras || {});
+  const nk = (P.marcas || []).filter(m => m.tipo === 'kill').length;
+  const sel = (v, w) => String(v) === String(w) ? 'selected' : '';
+  cont.innerHTML = `<h3>Extras</h3>
+    <label class="mini"><input type="checkbox" id="ex-contador" ${P.marca.contador !== false ? 'checked' : ''}> 💀 Contador de kills arriba a la derecha <span class="nota">(${nk} kills marcadas)</span></label>
+    <div class="fila"><label class="mini"><input type="checkbox" id="ex-lenta" ${x.lenta ? 'checked' : ''}> 🐢 Cámara lenta en cada kill</label>
+      <select id="ex-lentaf"><option value="0.5" ${sel(x.lenta_factor, 0.5)}>a mitad de velocidad</option><option value="0.33" ${sel(x.lenta_factor, 0.33)}>3 veces más lento</option><option value="0.25" ${sel(x.lenta_factor, 0.25)}>4 veces más lento</option></select></div>
+    <div class="fila"><label class="mini"><input type="checkbox" id="ex-mus" ${x.mus_on && EXTRAS.musica.length ? 'checked' : ''}> 🎵 Música de fondo</label>
+      <select id="ex-musica">${EXTRAS.musica.length ? EXTRAS.musica.map(m => `<option ${sel(m, x.musica)}>${esc(m)}</option>`).join('') : '<option value="">(no hay canciones)</option>'}</select>
+      <button id="ex-subir-mus">Añadir canción…</button><input type="file" id="ex-musfile" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" hidden>
+      <span class="nota">vol.</span><input type="range" id="ex-musvol" min="0.05" max="0.6" step="0.05" value="${x.musica_vol}" style="width:90px"></div>
+    <div class="fila"><label class="mini"><input type="checkbox" id="ex-intro" ${x.intro ? 'checked' : ''}> 🎬 Intro</label><input id="ex-intro-t" value="${esc(x.intro_texto)}" placeholder="Texto (vacío = tu nombre de operador)"></div>
+    <div class="fila"><label class="mini"><input type="checkbox" id="ex-outro" ${x.outro ? 'checked' : ''}> 🎬 Final</label><input id="ex-outro-t" value="${esc(x.outro_texto)}"><input id="ex-outro-s" value="${esc(x.outro_sub)}"></div>
+    <div class="fila"><label class="mini"><input type="checkbox" id="ex-mini" ${x.miniatura ? 'checked' : ''}> 🖼 Miniatura</label><input id="ex-mini-t" value="${esc(x.miniatura_texto)}" placeholder="Texto grande, p. ej. EMBOSCADA EN LA COLINA"></div>
+    <div class="fila"><label class="mini"><input type="checkbox" id="ex-subs" ${x.subtitulos && EXTRAS.subtitulos ? 'checked' : ''}> 💬 Subtítulos automáticos en los vídeos verticales</label>
+      ${EXTRAS.subtitulos ? '<span class="nota ok">listos</span>' : '<button id="ex-subs-prep">Preparar subtítulos</button><span class="nota">descarga ~500 MB una sola vez</span>'}</div>
+    <div class="fila"><label class="mini"><input type="checkbox" id="ex-gpu" ${x.gpu && EXTRAS.gpu ? 'checked' : ''} ${EXTRAS.gpu ? '' : 'disabled'}> ⚡ Usar la tarjeta gráfica (más rápido)</label>
+      <span class="nota">${EXTRAS.gpu ? 'Encontrada: ' + esc(EXTRAS.gpu.marca) + '. Si falla, sigue sola con el procesador.' : 'No hay tarjeta compatible en este PC: se usa el procesador.'}</span></div>
+    <p class="nota">La cámara lenta no se aplica a los momentos con narración (la voz no puede ir lenta). La música va baja, por debajo del juego y de tu voz; usa música libre de derechos. Las canciones se guardan en la carpeta <code>EditorGameplay\\musica</code>.</p>`;
+  cont.querySelectorAll('input:not([type=checkbox]):not([type=range]):not([type=file])').forEach(i => i.onkeydown = e => e.stopPropagation());
+  $('#ex-subir-mus').onclick = () => $('#ex-musfile').click();
+  $('#ex-musfile').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    toast('Subiendo ' + f.name + '…', 5000);
+    try {
+      const r = await fetch('/api/musica?nombre=' + encodeURIComponent(f.name), { method: 'POST', body: f });
+      const j = await r.json(); if (j.error) throw new Error(j.error);
+      P.ajustes.extras = Object.assign(leerExtras(), { musica: f.name, mus_on: true }); pintarExtras(); toast('🎵 Canción añadida');
+    } catch (err) { toast('No se pudo subir: ' + err.message, 4000); }
+  };
+  const prep = $('#ex-subs-prep');
+  if (prep) prep.onclick = async () => {
+    P.ajustes.extras = leerExtras();
+    try { await api('/api/preparar_subtitulos?p=' + encodeURIComponent(P.nombre), {}); esperarTrabajo(() => { toast('💬 Subtítulos listos'); dialogoExportar(); }); }
+    catch (e) { alerta(e.message); }
+  };
+}
+function leerExtras() {
+  const v = id => $(id) ? $(id).value : '', c = id => !!($(id) && $(id).checked);
+  if ($('#ex-contador')) P.marca.contador = c('#ex-contador');
+  const x = { lenta: c('#ex-lenta'), lenta_factor: +v('#ex-lentaf') || 0.5, mus_on: c('#ex-mus'), musica: v('#ex-musica'), musica_vol: +v('#ex-musvol') || 0.15,
+    intro: c('#ex-intro'), intro_texto: v('#ex-intro-t'), outro: c('#ex-outro'), outro_texto: v('#ex-outro-t'), outro_sub: v('#ex-outro-s'),
+    miniatura: c('#ex-mini'), miniatura_texto: v('#ex-mini-t'), subtitulos: c('#ex-subs'), gpu: c('#ex-gpu') };
+  P.ajustes.extras = x;
+  return Object.assign({}, x, { musica: x.mus_on ? x.musica : '' });
 }
 
 function dialogoDeteccion() {
@@ -981,6 +1038,7 @@ async function dialogoMarca() {
         <div class="fila"><label class="mini">Color <input type="color" id="mk-col" value="${esc(mk.color || '#ffffff')}"></label>
           <label class="mini"><input type="checkbox" id="mk-sombra" ${mk.sombra !== false ? 'checked' : ''}> sombra</label></div>
         <label>Tamaño del nombre<input type="range" id="mk-tam" min="0.02" max="0.12" step="0.005" value="${mk.tam}"></label>
+        <label class="mini"><input type="checkbox" id="mk-cont" ${mk.contador !== false ? 'checked' : ''}> 💀 Contador de kills arriba a la derecha (sube con cada K)</label>
       </div>
       <div>
         <label>Logo (PNG con fondo transparente queda mejor)<div class="fila"><input type="file" id="mk-file" accept="image/png,image/jpeg,image/webp"><button id="mk-quitar" ${mk.logo ? '' : 'hidden'}>Quitar logo</button></div></label>
@@ -998,6 +1056,7 @@ async function dialogoMarca() {
       if (W > H) g.drawImage(fondo, 0, 0, W, H);
       else { const k = H / 720, w = 1280 * k; g.filter = 'blur(8px) brightness(.6)'; g.drawImage(fondo, (W - w) / 2, 0, w, H); g.filter = 'none'; const h2 = W * 720 / 1280; g.drawImage(fondo, 0, (H - h2) / 2, W, h2); }
       cajas.set(c, dibujarMarca(g, W, H, mk));
+      if (mk.contador !== false) dibujarContador(g, W, H, mk, 3);
     }
   };
   pintar();
@@ -1025,6 +1084,7 @@ async function dialogoMarca() {
   $('#mk-act').onchange = e => mk.activa = e.target.checked;
   $('#mk-col').oninput = e => { mk.color = e.target.value; pintar(); };
   $('#mk-sombra').onchange = e => { mk.sombra = e.target.checked; pintar(); };
+  $('#mk-cont').onchange = e => { mk.contador = e.target.checked; pintar(); };
   $('#mk-tam').oninput = e => { mk.tam = +e.target.value; pintar(); };
   $('#mk-ltam').oninput = e => { mk.logo_tam = +e.target.value; pintar(); };
   $('#mk-lop').oninput = e => { mk.logo_opacidad = +e.target.value; pintar(); };
@@ -1049,9 +1109,41 @@ async function dialogoMarca() {
     } catch (e) { alerta('No se pudo guardar: ' + e.message); }
   };
 }
+// contador de kills: misma cuenta que geometria_contador() en nucleo.py
+function geometriaContador(mk, W, H) {
+  const lado = Math.min(W, H), fs = Math.round(lado * 0.04), mx = Math.round(lado * 0.03);
+  let y = Math.round(H * (W > H ? 0.035 : 0.06));
+  if (mk.activa && mk.logo && mk.logo_x > 0.6 && mk.logo_y < 0.4) {
+    const lt = (mk.logo_tam || 0.14) * lado, m = lado * 0.025, cy = Math.max(lt / 2 + m, Math.min(H - lt / 2 - m, mk.logo_y * H));
+    y = Math.max(y, Math.round(cy + lt / 2 + lado * 0.015));
+  }
+  return { fs, mx, y };
+}
+function dibujarContador(g, W, H, mk, n) {
+  const { fs, mx, y } = geometriaContador(mk, W, H), caja = Math.max(4, Math.round(fs * 0.3)), txt = 'KILLS ' + n;
+  g.save(); g.font = `bold ${fs}px Arial, sans-serif`; g.textBaseline = 'top';
+  const tw = g.measureText(txt).width, x = W - tw - mx - caja;
+  g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(x - caja, y, tw + 2 * caja, fs + 2 * caja);
+  g.fillStyle = '#fff'; g.fillText(txt, x, y + caja); g.restore();
+}
+function actualizarContadorPrev(caja) {
+  const el = $('#contador-prev');
+  const n = (P.marcas || []).filter(x => x.tipo === 'kill' && x.t <= T).length;
+  if (!caja || ambas || P.marca.contador === false || !n) { el.hidden = true; return; }
+  const { fs, mx, y } = geometriaContador(P.marca, caja.w, caja.h), pad = Math.max(2, Math.round(fs * 0.3));
+  el.textContent = 'KILLS ' + n;
+  Object.assign(el.style, { fontSize: fs + 'px', padding: pad + 'px', right: (caja.x0 + mx) + 'px', top: (caja.y0 + y) + 'px' });
+  el.hidden = false;
+}
+
 // vista previa encima del visor (caja 16:9 como el vídeo exportado)
 let prevClave = '';
+function cajaVisor() {
+  const r = $('#visor').getBoundingClientRect(), k = Math.min(r.width / 16, r.height / 9);
+  return { w: 16 * k, h: 9 * k, x0: (r.width - 16 * k) / 2, y0: (r.height - 9 * k) / 2 };
+}
 function actualizarMarcaPrev(forzar) {
+  if (P) actualizarContadorPrev(cajaVisor());
   const im = $('#marca-prev');
   if (!P || !P.marca || !P.marca.activa || !(P.tiene_marca || {}).h || ambas) { im.hidden = true; prevClave = ''; return; }
   const r = $('#visor').getBoundingClientRect();

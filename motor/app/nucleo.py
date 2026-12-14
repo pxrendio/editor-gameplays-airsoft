@@ -162,7 +162,8 @@ AJUSTES_POR_DEFECTO = ajustes_defecto()
 TIPOS_CAMARA = ('cuerpo', 'mira', 'otra')
 MAX_CAMARAS = 4
 MARCA_DEFECTO = {'activa': False, 'nombre': '', 'color': '#ffffff', 'tam': 0.045, 'x': 0.04, 'y': 0.93,
-                 'sombra': True, 'logo': None, 'logo_tam': 0.14, 'logo_x': 0.92, 'logo_y': 0.1, 'logo_opacidad': 0.9}
+                 'sombra': True, 'logo': None, 'logo_tam': 0.14, 'logo_x': 0.08, 'logo_y': 0.1, 'logo_opacidad': 0.9,
+                 'contador': True}
 
 
 def crear_proyecto(nombre, camaras_lista):
@@ -472,9 +473,9 @@ def fuente_revision(p, a):
     return ruta_real(a['ruta'])
 
 
-def ejecutar_ffmpeg(args, dur_total, avisar, texto, cancelar):
+def ejecutar_ffmpeg(args, dur_total, avisar, texto, cancelar, cwd=None):
     cmd = [_bin('ffmpeg'), '-hide_banner', '-nostdin', '-y', '-loglevel', 'error', '-progress', 'pipe:1'] + args
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **_popen_kwargs())
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd, **_popen_kwargs())
     errores = []
 
     import threading
@@ -1343,7 +1344,107 @@ def _texto_ff(t):
     return t.replace('\\', '\\\\').replace(':', '\\:').replace("'", "\u2019").replace('%', '\\%')
 
 
-def comando_momento(p, m, formato, salida, fps, estilo_v='apilado'):
+# ----------------------------------------------------------------- codificador (CPU o tarjeta grafica)
+
+GPU_CODECS = (('h264_nvenc', 'NVIDIA'), ('h264_qsv', 'Intel'), ('h264_amf', 'AMD'))
+_GPU = {}
+
+
+def detectar_gpu():
+    """Prueba de verdad cada codificador por hardware (que ffmpeg lo tenga no basta: hace falta la tarjeta y su driver)."""
+    if 'r' in _GPU:
+        return _GPU['r']
+    res = None
+    for codec, marca in GPU_CODECS:
+        try:
+            r = subprocess.run([_bin('ffmpeg'), '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=1280x720:r=30',
+                                '-t', '0.5', '-pix_fmt', 'yuv420p', '-c:v', codec, '-f', 'null', '-'],
+                               capture_output=True, timeout=30, **_popen_kwargs())
+            if r.returncode == 0:
+                res = {'codec': codec, 'marca': marca}
+                break
+        except Exception:
+            pass
+    _GPU['r'] = res
+    return res
+
+
+def args_video(cfg, gpu=None):
+    crf = int(cfg['render']['crf'])
+    if gpu == 'h264_nvenc':
+        return ['-c:v', 'h264_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', str(crf + 1), '-b:v', '0', '-pix_fmt', 'yuv420p']
+    if gpu == 'h264_qsv':
+        return ['-c:v', 'h264_qsv', '-preset', 'medium', '-global_quality', str(crf + 2), '-pix_fmt', 'nv12']
+    if gpu == 'h264_amf':
+        return ['-c:v', 'h264_amf', '-quality', 'quality', '-rc', 'cqp', '-qp_i', str(crf), '-qp_p', str(crf + 2), '-pix_fmt', 'yuv420p']
+    return ['-c:v', 'libx264', '-preset', str(cfg['render']['preset']), '-crf', str(crf), '-pix_fmt', 'yuv420p']
+
+
+def args_salida(cfg, fps, gpu=None):
+    return args_video(cfg, gpu) + ['-r', str(fps), '-video_track_timescale', str(int(fps) * 512),
+                                   '-c:a', 'aac', '-b:a', '%dk' % int(cfg['render']['audio_kbps']), '-ar', '48000', '-ac', '2']
+
+
+def _atempo(f):
+    partes, x = [], float(f)
+    while x < 0.5:
+        partes.append('atempo=0.5')
+        x /= 0.5
+    partes.append('atempo=%.4f' % x)
+    return ','.join(partes)
+
+
+def tramos_lentos(p, m, factor=0.5, antes=0.8, despues=0.7):
+    """Ventanas de camara lenta (tiempo del clip) alrededor de cada kill marcada. Sin narracion: la voz no se puede ralentizar."""
+    if m.get('narracion'):
+        return []
+    ini, fin = float(m['ini']), float(m['fin'])
+    D = fin - ini
+    vent = []
+    for x in sorted(p.get('marcas', []), key=lambda x: x['t']):
+        if x.get('tipo') != 'kill' or not (ini + 0.2 < x['t'] < fin - 0.2):
+            continue
+        a, b = max(0.0, x['t'] - ini - antes), min(D, x['t'] - ini + despues)
+        if vent and a <= vent[-1][1] + 0.3:
+            vent[-1][1] = b
+        else:
+            vent.append([a, b])
+    return [(a, b) for a, b in vent if b - a > 0.2]
+
+
+def geometria_contador(p, W, H):
+    """Contador de kills arriba a la derecha: (tamaño de letra, margen derecho, y de arriba).
+    Pequeño; en vertical algo más abajo para no chocar con la interfaz de Reels/TikTok.
+    Si el logo está en esa esquina, el contador se pone justo debajo. (El editor web usa la misma cuenta.)"""
+    lado = min(W, H)
+    fs = int(round(lado * 0.04))
+    mx = int(round(lado * 0.03))
+    y = int(round(H * (0.035 if W > H else 0.06)))
+    mk = p.get('marca') or {}
+    if mk.get('activa') and mk.get('logo') and float(mk.get('logo_x', 0)) > 0.6 and float(mk.get('logo_y', 1)) < 0.4:
+        lt = float(mk.get('logo_tam', 0.14)) * lado
+        m = lado * 0.025
+        cy = max(lt / 2 + m, min(H - lt / 2 - m, float(mk['logo_y']) * H))
+        y = max(y, int(round(cy + lt / 2 + lado * 0.015)))
+    return fs, mx, y
+
+
+def tramos_contador(p, m):
+    """[(desde, hasta, n)] en tiempo del clip: cuántas kills lleva el jugador en cada trozo (0 = no se muestra)."""
+    kills = sorted(float(x['t']) for x in p.get('marcas', []) if x.get('tipo') == 'kill')
+    ini, fin = float(m['ini']), float(m['fin'])
+    n = sum(1 for t in kills if t <= ini)
+    cortes = [t for t in kills if ini < t < fin]
+    salida, a = [], 0.0
+    for t in cortes:
+        salida.append((a, t - ini, n))
+        a, n = t - ini, n + 1
+    salida.append((a, fin - ini + 1.0, n))
+    return [x for x in salida if x[2] > 0 and x[1] > x[0]]
+
+
+def comando_momento(p, m, formato, salida, fps, estilo_v='apilado', extra=None):
+    extra = extra or {}
     cfg = config()
     W, H = cfg['render']['horizontal'] if formato == 'h' else cfg['render']['vertical']
     H_mira = int(round(H * float(cfg['render'].get('vertical_reparto_mira', 0.5)) / 2) * 2)
@@ -1391,7 +1492,9 @@ def comando_momento(p, m, formato, salida, fps, estilo_v='apilado'):
     ultimo = 'vc'
     # rotulo (recopilatorios: «KILL 3»...)
     fuente = _fuente_texto()
-    if m.get('etiqueta') and fuente:
+    marca = p.get('marca') or {}
+    con_contador = marca.get('contador', True) and any(x.get('tipo') == 'kill' for x in p.get('marcas', []))
+    if m.get('etiqueta') and fuente and not (con_contador and m['etiqueta'].startswith('KILL ')):
         tam = int(min(W, H) * 0.07)
         filtros.append("[%s]drawtext=fontfile='%s':text='%s':fontsize=%d:fontcolor=white:borderw=%d:bordercolor=black@0.8:"
                        "x=(w-text_w)/2:y=h*0.1:enable='lt(t,2.8)'[vt]"
@@ -1406,7 +1509,16 @@ def comando_momento(p, m, formato, salida, fps, estilo_v='apilado'):
         filtros.append('[%d:v]scale=%d:%d,format=rgba[mk]' % (i, W, H))
         filtros.append('[%s][mk]overlay=0:0:shortest=1[vm]' % ultimo)
         ultimo = 'vm'
-    filtros.append('[%s]null[vout]' % ultimo)
+    # contador de kills (sube con cada marca K)
+    if marca.get('contador', True) and fuente:
+        fs, mx, yc = geometria_contador(p, W, H)
+        caja = max(4, int(fs * 0.3))
+        for k, (a, b, n) in enumerate(tramos_contador(p, m)):
+            filtros.append("[%s]drawtext=fontfile='%s':text='KILLS %d':fontsize=%d:fontcolor=white:box=1:boxcolor=black@0.5:boxborderw=%d:"
+                           "x=w-text_w-%d:y=%d:enable='between(t,%.3f,%.3f)'[kc%d]"
+                           % (ultimo, _texto_ff(fuente), n, fs, caja, mx + caja, yc + caja, a, b, k))
+            ultimo = 'kc%d' % k
+    filtros.append('[%s]null[vfin]' % ultimo)
 
     # audio: de la camara principal (continuo); si no grabo, de otra; si ninguna, silencio
     orden_audio = [base] + [c['id'] for c in camaras(p, True) if c['id'] != base]
@@ -1444,14 +1556,39 @@ def comando_momento(p, m, formato, salida, fps, estilo_v='apilado'):
         fn = cfg['narracion'].get('filtro') or 'anull'
         filtros.append('[%d:a]atrim=start=%.3f,asetpts=PTS-STARTPTS,%s,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=duration=%.3f,asplit=2[nk][nm]' % (i, off, fn, D))
         filtros.append('[juego][nk]sidechaincompress=%s[duck]' % cfg['narracion'].get('bajar_juego', 'threshold=0.02:ratio=8'))
-        filtros.append('[duck][nm]amix=inputs=2:normalize=0,alimiter=limit=0.95[aout]')
+        filtros.append('[duck][nm]amix=inputs=2:normalize=0,alimiter=limit=0.95[afin]')
     else:
-        filtros.append('[juego]anull[aout]')
-    args = entradas + ['-filter_complex', ';'.join(filtros), '-map', '[vout]', '-map', '[aout]',
-                       '-c:v', 'libx264', '-preset', str(cfg['render']['preset']), '-crf', str(cfg['render']['crf']), '-pix_fmt', 'yuv420p',
-                       '-r', str(fps), '-c:a', 'aac', '-b:a', '%dk' % int(cfg['render']['audio_kbps']), '-ar', '48000',
-                       '-t', '%.3f' % D, '-movflags', '+faststart', salida]
-    return args, D
+        filtros.append('[juego]anull[afin]')
+    # camara lenta en las kills: se trocea el resultado y los trozos de la kill van mas despacio
+    D_out = D
+    lentos = tramos_lentos(p, m, float(extra.get('lenta_factor') or 0.5)) if extra.get('lenta') else []
+    if lentos:
+        f = float(extra.get('lenta_factor') or 0.5)
+        cortes, pos = [], 0.0
+        for a, b in lentos:
+            if a > pos + 0.01:
+                cortes.append((pos, a, False))
+            cortes.append((a, b, True))
+            pos = b
+        if pos < D - 0.01:
+            cortes.append((pos, D, False))
+        n = len(cortes)
+        filtros.append('[vfin]split=%d%s' % (n, ''.join('[vs%d]' % i for i in range(n))))
+        filtros.append('[afin]asplit=%d%s' % (n, ''.join('[as%d]' % i for i in range(n))))
+        pares = []
+        for i, (a, b, lento) in enumerate(cortes):
+            filtros.append('[vs%d]trim=start=%.3f:end=%.3f,setpts=%s[vl%d]' % (i, a, b, '(PTS-STARTPTS)/%.4f' % f if lento else 'PTS-STARTPTS', i))
+            filtros.append('[as%d]atrim=start=%.3f:end=%.3f,asetpts=PTS-STARTPTS%s[al%d]' % (i, a, b, (',' + _atempo(f)) if lento else '', i))
+            pares.append('[vl%d][al%d]' % (i, i))
+            if lento:
+                D_out += (b - a) * (1 / f - 1)
+        filtros.append('%sconcat=n=%d:v=1:a=1[vout][aout]' % (''.join(pares), n))
+    else:
+        filtros.append('[vfin]null[vout]')
+        filtros.append('[afin]anull[aout]')
+    args = entradas + ['-filter_complex', ';'.join(filtros), '-map', '[vout]', '-map', '[aout]'] + args_salida(cfg, fps, extra.get('gpu')) + [
+        '-t', '%.3f' % D_out, '-movflags', '+faststart', salida]
+    return args, D_out
 
 
 TIPOS_MARCA = {'kill': ('KILL', 'kills'), 'risa': ('MOMENTO DIVERTIDO', 'divertidos'), 'epico': ('ÉPICO', 'epicos')}
@@ -1489,6 +1626,258 @@ def momentos_de_marcas(p, tipo, antes=None, despues=None):
     return salida
 
 
+# ----------------------------------------------------------------- extras de exportacion
+
+MUSICA_DIR = os.path.join(BASE_DIR, 'musica')
+WHISPER_DIR = os.path.join(MOTOR_DIR, 'whisper')
+EXT_MUSICA = ('.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac')
+
+
+def listar_musica():
+    os.makedirs(MUSICA_DIR, exist_ok=True)
+    return sorted(f for f in os.listdir(MUSICA_DIR) if f.lower().endswith(EXT_MUSICA))
+
+
+def _ruta_filtro(ruta):
+    """Ruta para usarla dentro de un filtro de ffmpeg (Windows: C\\:/...)."""
+    return ruta.replace('\\', '/').replace(':', '\\:').replace("'", "\\'")
+
+
+def clip_tarjeta(p, formato, texto, subtexto, dur, fps, salida, gpu, avisar, cancelar):
+    """Intro / outro: fondo oscuro, logo en el centro y texto, con fundido. Mismo formato que los clips para poder unirlos."""
+    cfg = config()
+    W, H = cfg['render']['horizontal'] if formato == 'h' else cfg['render']['vertical']
+    lado = min(W, H)
+    fuente = _fuente_texto()
+    entradas = ['-f', 'lavfi', '-t', '%.3f' % dur, '-i', 'color=c=0x0d0f12:s=%dx%d:r=%d' % (W, H, fps),
+                '-f', 'lavfi', '-t', '%.3f' % dur, '-i', 'anullsrc=r=48000:cl=stereo']
+    filtros, ultimo = [], '0:v'
+    logo = os.path.join(dir_proyecto(p['nombre']), 'marca', 'logo.png')
+    hay_logo = bool((p.get('marca') or {}).get('logo')) and os.path.exists(logo)
+    y_texto = H * 0.5
+    if hay_logo:
+        entradas += ['-loop', '1', '-t', '%.3f' % dur, '-i', logo]
+        t = int(lado * 0.34)
+        filtros.append('[2:v]scale=%d:%d:force_original_aspect_ratio=decrease,format=rgba[lg]' % (t, t))
+        filtros.append('[%s][lg]overlay=(W-w)/2:(H-h)/2-%d:shortest=1[c1]' % (ultimo, int(lado * 0.08)))
+        ultimo = 'c1'
+        y_texto = H * 0.5 + lado * 0.17
+    if fuente and texto:
+        fs = int(min(lado * 0.085, 1.7 * W / max(4, len(texto))))
+        filtros.append("[%s]drawtext=fontfile='%s':text='%s':fontsize=%d:fontcolor=white:x=(w-text_w)/2:y=%d[c2]"
+                       % (ultimo, _texto_ff(fuente), _texto_ff(texto), fs, int(y_texto)))
+        ultimo = 'c2'
+        y_texto += fs * 1.5
+    if fuente and subtexto:
+        fs = int(min(lado * 0.045, 1.7 * W / max(4, len(subtexto))))
+        filtros.append("[%s]drawtext=fontfile='%s':text='%s':fontsize=%d:fontcolor=0xf2c94c:x=(w-text_w)/2:y=%d[c3]"
+                       % (ultimo, _texto_ff(fuente), _texto_ff(subtexto), fs, int(y_texto)))
+        ultimo = 'c3'
+    filtros.append('[%s]fade=t=in:d=0.4,fade=t=out:st=%.3f:d=0.5,format=yuv420p[v]' % (ultimo, max(0, dur - 0.5)))
+    args = entradas + ['-filter_complex', ';'.join(filtros), '-map', '[v]', '-map', '1:a'] + args_salida(cfg, fps, gpu) + [
+        '-t', '%.3f' % dur, '-movflags', '+faststart', salida]
+    ejecutar_ffmpeg(args, dur, avisar, 'Creando %s' % os.path.basename(salida), cancelar)
+
+
+def duracion_video(ruta):
+    try:
+        r = subprocess.run([_bin('ffprobe'), '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', ruta],
+                           capture_output=True, timeout=60, **_popen_kwargs())
+        return float(r.stdout.decode().strip())
+    except Exception:
+        return 0.0
+
+
+def poner_musica(entrada, musica, vol, salida, avisar, cancelar):
+    """Musica de fondo en bucle, baja, con fundidos. Solo se recodifica el audio."""
+    D = duracion_video(entrada)
+    fil = ('[1:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=%.3f,afade=t=in:d=1.5,afade=t=out:st=%.3f:d=2.5[m];'
+           '[0:a][m]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95[a]' % (float(vol), max(0, D - 2.5)))
+    ejecutar_ffmpeg(['-i', entrada, '-stream_loop', '-1', '-i', musica, '-filter_complex', fil, '-map', '0:v', '-map', '[a]',
+                     '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-t', '%.3f' % D, '-movflags', '+faststart', salida],
+                    D, avisar, 'Poniendo música', cancelar)
+
+
+def hacer_miniatura(video, t, texto, formato, salida, p):
+    """Miniatura: fotograma con más color y contraste, texto grande con borde y el logo si hay."""
+    W, H = (1280, 720) if formato == 'h' else (1080, 1920)
+    lado = min(W, H)
+    fuente = _fuente_texto()
+    entradas = ['-ss', '%.3f' % max(0, t), '-i', video]
+    filtros = ['[0:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,eq=contrast=1.12:saturation=1.3,unsharp=5:5:0.6[b]' % (W, H, W, H)]
+    ultimo = 'b'
+    if fuente and texto:
+        palabras = texto.upper().split()
+        lineas, act = [], ''
+        maxc = 14 if formato == 'h' else 10
+        for w in palabras:
+            if act and len(act) + 1 + len(w) > maxc:
+                lineas.append(act)
+                act = w
+            else:
+                act = (act + ' ' + w).strip()
+        if act:
+            lineas.append(act)
+        lineas = lineas[:3]
+        fs = int(min(lado * (0.16 if formato == 'h' else 0.13), 1.3 * W / max(4, max(len(x) for x in lineas))))
+        y0 = H * (0.62 if formato == 'h' else 0.40) - (len(lineas) - 1) * fs * 1.05
+        for k, ln in enumerate(lineas):
+            filtros.append("[%s]drawtext=fontfile='%s':text='%s':fontsize=%d:fontcolor=white:borderw=%d:bordercolor=black:"
+                           "shadowx=%d:shadowy=%d:shadowcolor=black@0.6:x=%s:y=%d[t%d]"
+                           % (ultimo, _texto_ff(fuente), _texto_ff(ln), fs, max(3, fs // 11), fs // 14, fs // 14,
+                              ('%d' % int(W * 0.05)) if formato == 'h' else '(w-text_w)/2', int(y0 + k * fs * 1.05), k))
+            ultimo = 't%d' % k
+    logo = os.path.join(dir_proyecto(p['nombre']), 'marca', 'logo.png')
+    mk = p.get('marca') or {}
+    if mk.get('logo') and not mk.get('activa') and os.path.exists(logo):   # si la marca va activa, el logo ya está en el vídeo
+        entradas += ['-i', logo]
+        t2 = int(lado * 0.2)
+        filtros.append('[1:v]scale=%d:%d:force_original_aspect_ratio=decrease[lg];[%s][lg]overlay=%d:%d[l]' % (t2, t2, ultimo, int(lado * 0.04), int(lado * 0.04)))
+        ultimo = 'l'
+    r = subprocess.run([_bin('ffmpeg'), '-hide_banner', '-loglevel', 'error', '-y'] + entradas +
+                       ['-filter_complex', ';'.join(filtros), '-map', '[%s]' % ultimo, '-frames:v', '1', '-q:v', '2', salida],
+                       capture_output=True, timeout=120, **_popen_kwargs())
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.decode('utf-8', 'replace')[-300:])
+
+
+# --- subtitulos automaticos (whisper.cpp, se descarga una vez en el PC del usuario)
+
+WHISPER_MODELO = 'ggml-small.bin'
+WHISPER_URL_MODELO = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/' + WHISPER_MODELO
+WHISPER_URL_RESPALDO = 'https://github.com/ggml-org/whisper.cpp/releases/download/v1.8.2/whisper-bin-x64.zip'
+
+
+def _whisper_exe():
+    if not os.path.isdir(WHISPER_DIR):
+        return None
+    for raiz, _, archivos in os.walk(WHISPER_DIR):
+        for n in ('whisper-cli.exe', 'whisper-cli', 'main.exe'):
+            if n in archivos:
+                return os.path.join(raiz, n)
+    return shutil.which('whisper-cli')
+
+
+def whisper_listo():
+    return bool(_whisper_exe()) and os.path.exists(os.path.join(WHISPER_DIR, WHISPER_MODELO))
+
+
+def _descargar(url, destino, avisar, texto, cancelar):
+    import urllib.request
+    req = urllib.request.Request(url, headers={'User-Agent': 'EditorGameplay'})
+    tmp = destino + '.part'
+    with urllib.request.urlopen(req, timeout=60) as r, open(tmp, 'wb') as f:
+        total = int(r.headers.get('Content-Length') or 0)
+        hecho = 0
+        while True:
+            if cancelar():
+                raise Cancelado()
+            trozo = r.read(1 << 20)
+            if not trozo:
+                break
+            f.write(trozo)
+            hecho += len(trozo)
+            avisar('%s (%d MB)' % (texto, hecho >> 20), hecho / total if total else None)
+    os.replace(tmp, destino)
+
+
+def preparar_whisper(avisar, cancelar):
+    """Descarga whisper.cpp (Windows x64) y el modelo una sola vez, dentro de motor/whisper."""
+    import zipfile
+    os.makedirs(WHISPER_DIR, exist_ok=True)
+    if not _whisper_exe():
+        url = WHISPER_URL_RESPALDO
+        try:
+            import urllib.request
+            req = urllib.request.Request('https://api.github.com/repos/ggml-org/whisper.cpp/releases/latest', headers={'User-Agent': 'EditorGameplay'})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                for a in json.load(r).get('assets', []):
+                    if a.get('name') == 'whisper-bin-x64.zip':
+                        url = a['browser_download_url']
+        except Exception:
+            pass
+        z = os.path.join(WHISPER_DIR, 'whisper.zip')
+        _descargar(url, z, avisar, 'Descargando el programa de subtítulos', cancelar)
+        with zipfile.ZipFile(z) as zf:
+            zf.extractall(WHISPER_DIR)
+        os.remove(z)
+        if not _whisper_exe():
+            raise RuntimeError('No encuentro whisper-cli.exe dentro de la descarga. Avísanos con el botón Opinión.')
+    modelo = os.path.join(WHISPER_DIR, WHISPER_MODELO)
+    if not os.path.exists(modelo):
+        _descargar(WHISPER_URL_MODELO, modelo, avisar, 'Descargando el modelo de voz (~470 MB, solo una vez)', cancelar)
+    return {'listo': whisper_listo()}
+
+
+def _srt_a_segmentos(texto):
+    segs = []
+    for bloque in re.split(r'\n\s*\n', texto.strip()):
+        lineas = [l for l in bloque.strip().splitlines() if l.strip()]
+        if len(lineas) < 2 or '-->' not in lineas[1 if '-->' not in lineas[0] else 0]:
+            continue
+        i = 0 if '-->' in lineas[0] else 1
+        a, b = [x.strip().replace(',', '.') for x in lineas[i].split('-->')]
+        seg = lambda x: sum(float(v) * k for v, k in zip(x.split(':'), (3600, 60, 1)))
+        txt = ' '.join(lineas[i + 1:]).strip()
+        if txt and not txt.startswith('['):
+            segs.append((seg(a), seg(b), txt))
+    return segs
+
+
+def transcribir(video, carpeta, avisar, cancelar):
+    """Devuelve [(ini, fin, texto)] en trozos cortos (pocas palabras, estilo shorts)."""
+    exe = _whisper_exe()
+    if not exe or not whisper_listo():
+        raise RuntimeError('Los subtítulos no están preparados')
+    wav = os.path.join(carpeta, 'voz.wav')
+    ejecutar_ffmpeg(['-i', video, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], 1, avisar, 'Sacando la voz', cancelar)
+    base = os.path.join(carpeta, 'voz')
+    r = subprocess.run([exe, '-m', os.path.join(WHISPER_DIR, WHISPER_MODELO), '-f', wav, '-l', 'es', '-osrt', '-of', base,
+                        '-ml', '22', '-sow', '-t', str(max(2, (os.cpu_count() or 4) - 1))],
+                       capture_output=True, timeout=1800, **_popen_kwargs())
+    if r.returncode != 0 or not os.path.exists(base + '.srt'):
+        raise RuntimeError('whisper falló: ' + r.stderr.decode('utf-8', 'replace')[-300:])
+    with open(base + '.srt', encoding='utf-8', errors='replace') as f:
+        return _srt_a_segmentos(f.read())
+
+
+def _ass_tiempo(t):
+    t = max(0.0, t)
+    return '%d:%02d:%05.2f' % (int(t // 3600), int(t % 3600 // 60), t % 60)
+
+
+def escribir_ass(segs, ruta, W=1080, H=1920):
+    fs = int(min(W, H) * 0.075)
+    cab = ('[Script Info]\nScriptType: v4.00+\nPlayResX: %d\nPlayResY: %d\nWrapStyle: 0\n\n'
+           '[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, '
+           'ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n'
+           'Style: Shorts,Arial,%d,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,%d,2,2,60,60,%d,1\n\n'
+           '[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
+           % (W, H, fs, max(3, fs // 12), int(H * 0.27)))
+    with open(ruta, 'w', encoding='utf-8') as f:
+        f.write(cab)
+        for a, b, t in segs:
+            t = t.upper().replace('{', '(').replace('}', ')').replace('\n', ' ')
+            f.write('Dialogue: 0,%s,%s,Shorts,,0,0,0,,%s\n' % (_ass_tiempo(a), _ass_tiempo(b), t))
+
+
+def poner_subtitulos(video, carpeta, gpu, avisar, cancelar, segs=None):
+    """Transcribe el clip y quema los subtítulos (estilo shorts). Si no hay voz, lo deja igual."""
+    os.makedirs(carpeta, exist_ok=True)
+    if segs is None:
+        segs = transcribir(video, carpeta, avisar, cancelar)
+    if not segs:
+        return False
+    escribir_ass(segs, os.path.join(carpeta, 'subs.ass'))
+    tmp = os.path.join(carpeta, 'con_subs.mp4')
+    D = duracion_video(video)
+    ejecutar_ffmpeg(['-i', video, '-vf', 'ass=subs.ass', '-map', '0:v', '-map', '0:a'] + args_video(config(), gpu) +
+                    ['-c:a', 'copy', '-movflags', '+faststart', tmp], D, avisar, 'Poniendo subtítulos', cancelar, cwd=carpeta)
+    os.replace(tmp, video)
+    return True
+
+
+
 def exportar(p, opciones, avisar, cancelar):
     fps = int(opciones.get('fps') or p['ajustes'].get('fps', 30))
     estilo_v = opciones.get('estilo_v') or ('apilado' if ids_mira(p) else 'desenfoque')
@@ -1500,6 +1889,23 @@ def exportar(p, opciones, avisar, cancelar):
         raise RuntimeError('No hay momentos aceptados. Acepta alguno con la tecla A.')
     if not quiere_montaje and not recop_tipos:
         raise RuntimeError('Elige qué quieres exportar.')
+    # extras
+    gpu = None
+    if opciones.get('gpu'):
+        g = detectar_gpu()
+        gpu = g['codec'] if g else None
+        if not g:
+            avisar('No hay tarjeta gráfica compatible: exporto con el procesador', None)
+    extra = {'lenta': bool(opciones.get('lenta')), 'lenta_factor': float(opciones.get('lenta_factor') or 0.5), 'gpu': gpu}
+    musica = None
+    if opciones.get('musica'):
+        musica = os.path.join(MUSICA_DIR, os.path.basename(opciones['musica']))
+        if not os.path.exists(musica):
+            raise RuntimeError('No encuentro la música %s en la carpeta «musica»' % opciones['musica'])
+    subtitulos = bool(opciones.get('subtitulos'))
+    if subtitulos and not whisper_listo():
+        raise RuntimeError('Los subtítulos no están preparados: pulsa «Preparar subtítulos» en Exportar (descarga una sola vez).')
+    avisos = []
     sello = datetime.now().strftime('%Y%m%d_%H%M')
     dexp = os.path.join(dir_proyecto(p['nombre']), 'exportados')
     os.makedirs(dexp, exist_ok=True)
@@ -1533,14 +1939,61 @@ def exportar(p, opciones, avisar, cancelar):
     if shutil.disk_usage(dexp).free < total * 2.0e6 * 1.5:
         raise RuntimeError('Poco espacio libre en el disco: hacen falta unos %.1f GB' % (total * 3e6 / 1e9))
     hecho = 0.0
+    usados = set()          # codificadores usados (si se mezclan, al unir se recodifica)
+    info = {}               # ruta -> (duracion, segundo bueno para la miniatura, puntuacion)
     for k, (g, f, m, ruta) in enumerate(trabajos, 1):
-        args, D = comando_momento(p, m, f, ruta, fps, estilo_v)
+        D0 = m['fin'] - m['ini']
 
-        def av(txt, fr, base=hecho, D=D):
+        def av(txt, fr, base=hecho, D=D0):
             avisar(txt, (base + (fr or 0) * D) / total)
-        ejecutar_ffmpeg(args, D, av, 'Renderizando %s (%d/%d)' % (nom_fmt[f], k, len(trabajos)), cancelar)
-        hecho += D
+        texto = 'Renderizando %s (%d/%d)' % (nom_fmt[f], k, len(trabajos))
+        args, D = comando_momento(p, m, f, ruta, fps, estilo_v, extra)
+        try:
+            ejecutar_ffmpeg(args, D, av, texto, cancelar)
+        except Cancelado:
+            raise
+        except Exception as e:
+            if not extra['gpu']:
+                raise
+            # la tarjeta grafica ha fallado: se sigue con el procesador
+            avisos.append('La tarjeta gráfica falló (%s); he seguido con el procesador.' % str(e)[-120:])
+            extra['gpu'] = None
+            args, D = comando_momento(p, m, f, ruta, fps, estilo_v, extra)
+            ejecutar_ffmpeg(args, D, av, texto + ' (procesador)', cancelar)
+        usados.add(extra['gpu'])
+        if subtitulos and f == 'v':
+            try:
+                poner_subtitulos(ruta, os.path.join(tmp, 'subs_%d' % k), extra['gpu'], av, cancelar)
+            except Cancelado:
+                raise
+            except Exception as e:
+                avisos.append('Sin subtítulos en %s: %s' % (os.path.basename(ruta), str(e)[-150:]))
+        bueno = [t for t in (m.get('disparos') or []) + [x['t'] for x in p.get('marcas', []) if x.get('tipo') == 'kill'] if m['ini'] <= t <= m['fin']]
+        t_bueno = (min(bueno) - m['ini'] - 0.25) if bueno else D * 0.4
+        info[ruta] = (D, max(0.0, t_bueno), float(m.get('puntuacion') or len(bueno)))
+        hecho += D0
     hechos = []
+    tarjetas = {}
+
+    def tarjeta(f, tipo):
+        clave = (f, tipo)
+        if clave not in tarjetas:
+            mk = p.get('marca') or {}
+            if tipo == 'intro':
+                texto = (opciones.get('intro_texto') or mk.get('nombre') or p['nombre']).strip()
+                sub = (opciones.get('intro_sub') or '').strip()
+                dur = 2.5
+            else:
+                texto = (opciones.get('outro_texto') or '¡Gracias por ver!').strip()
+                sub = (opciones.get('outro_sub') or 'Suscríbete para más partidas').strip()
+                dur = 3.5
+            ruta = os.path.join(tmp, '%s_%s.mp4' % (tipo, f))
+            clip_tarjeta(p, f, texto, sub, dur, fps, ruta, extra['gpu'], avisar, cancelar)
+            usados.add(extra['gpu'])
+            tarjetas[clave] = ruta
+            info[ruta] = (dur, None, -1)
+        return tarjetas[clave]
+
     for g, rutas in grupos.items():
         f = g[-1]
         if g.startswith('montaje_'):
@@ -1552,18 +2005,49 @@ def exportar(p, opciones, avisar, cancelar):
         else:
             tipo = g.split('_')[1]
             salida = os.path.join(dexp, '%s_recopilatorio_%s_%s_%s.mp4' % (p['nombre'], TIPOS_MARCA[tipo][1], nom_fmt[f], sello))
-        if opciones.get('sueltos_' + f) and g.startswith('montaje_'):
-            # los sueltos ya estan en su carpeta: el montaje los une
-            pass
+        partes = list(rutas)
+        if opciones.get('intro'):
+            partes.insert(0, tarjeta(f, 'intro'))
+        if opciones.get('outro'):
+            partes.append(tarjeta(f, 'outro'))
         lista = os.path.join(tmp, 'lista_%s.txt' % g)
         with open(lista, 'w', encoding='utf-8') as fh:
-            for x in rutas:
+            for x in partes:
                 fh.write("file '%s'\n" % x.replace('\\', '/').replace("'", "'\\''"))
-        ejecutar_ffmpeg(['-f', 'concat', '-safe', '0', '-i', lista, '-c', 'copy', '-movflags', '+faststart', salida],
-                        1, avisar, 'Uniendo %s' % os.path.basename(salida), cancelar)
+        if len(usados) > 1:   # trozos con distinto codificador: se unen recodificando para que no haya saltos
+            dur = sum(info.get(x, (0,))[0] for x in partes)
+            ejecutar_ffmpeg(['-f', 'concat', '-safe', '0', '-i', lista] + args_salida(config(), fps, extra['gpu']) + ['-movflags', '+faststart', salida],
+                            dur, avisar, 'Uniendo %s' % os.path.basename(salida), cancelar)
+        else:
+            ejecutar_ffmpeg(['-f', 'concat', '-safe', '0', '-i', lista, '-c', 'copy', '-movflags', '+faststart', salida],
+                            1, avisar, 'Uniendo %s' % os.path.basename(salida), cancelar)
         hechos.append(salida)
+        # miniatura: el mejor momento del video
+        if opciones.get('miniatura'):
+            off, mejor = 0.0, None
+            for x in partes:
+                d, tb, punt = info.get(x, (0, None, -1))
+                if tb is not None and (mejor is None or punt > mejor[1]):
+                    mejor = (off + min(tb, max(0, d - 0.1)), punt)
+                off += d
+            try:
+                rm = salida[:-4] + '_miniatura.jpg'
+                hacer_miniatura(salida, mejor[0] if mejor else 1.0, (opciones.get('miniatura_texto') or '').strip(), f, rm, p)
+                hechos.append(rm)
+            except Exception as e:
+                avisos.append('No pude hacer la miniatura: %s' % str(e)[-150:])
+    if musica:
+        for x in [h for h in hechos if h.endswith('.mp4')]:
+            t2 = x[:-4] + '_conmusica.mp4'
+            try:
+                poner_musica(x, musica, float(opciones.get('musica_vol') or 0.15), t2, avisar, cancelar)
+                os.replace(t2, x)
+            except Cancelado:
+                raise
+            except Exception as e:
+                avisos.append('Sin música en %s: %s' % (os.path.basename(x), str(e)[-150:]))
     shutil.rmtree(tmp, ignore_errors=True)
-    return hechos
+    return hechos + ['⚠ ' + a for a in avisos]
 
 
 # ----------------------------------------------------------------- tuberia completa

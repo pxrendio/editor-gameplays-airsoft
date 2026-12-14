@@ -16,12 +16,20 @@ Notas técnicas para quien modifique el editor (Saul o Claude). Mantener este ar
 - `motor/app/web/` → interfaz (HTML + JS sin librerías). `app.js`: reloj global `T`, un `<video>` por cámara activa (`vids[cid]`, se crean en `montarCamaras`), suena solo la principal, línea de tiempo y barra del fragmento en `<canvas>`, editor de nombre/logo (`dialogoMarca`, arrastrar con pointer events).
 - `motor/config/configuracion.json` → paletas (`css` = vista previa aproximada, `ffmpeg` = filtro real), calidad de render, filtro de narración, valores de detección por defecto.
 
+## Extras de exportación (v1.4)
+- `geometria_contador` (Python) y `geometriaContador` (app.js) deben dar lo mismo: contador `drawtext` por tramos (`tramos_contador`), debajo del logo si está arriba a la derecha.
+- Cámara lenta: `tramos_lentos` (kill −0,8 s/+0,7 s); en `comando_momento` el resultado se trocea con trim/atrim, `setpts=/f` y `atempo` encadenado; devuelve la duración nueva. Momentos con narración: sin lenta.
+- GPU: `detectar_gpu` prueba nvenc/qsv/amf con un encode real; `args_salida` da los mismos parámetros a todo (timescale fps*512) para unir con `-c copy`; si se mezclan codificadores se une recodificando.
+- `clip_tarjeta` (intro/final), `poner_musica` (después de unir, solo recodifica audio), `hacer_miniatura` (fotograma del clip con más puntuación).
+- Subtítulos: whisper.cpp `whisper-bin-x64.zip` (GitHub, última release o v1.8.2) + `ggml-small.bin` (HuggingFace) en `motor/whisper/`; `transcribir` → SRT corto (`-ml 22 -sow`) → ASS → `ass=` quemado (ffmpeg con cwd en la carpeta temporal para evitar rutas de Windows). **No probado en Windows** desde el entorno de Claude (HuggingFace bloqueado); el quemado sí se probó con texto de ejemplo.
+
 ## Modelo de datos (`proyectos/<p>/proyecto.json`)
 - Tiempo **global** en segundos desde el inicio de la sesión. Archivo: `global = t0 + t_local * (1 + deriva)`.
 - `camaras[]`: id (`c1`…`c4`; proyectos antiguos `gopro`/`runcam`), nombre, tipo (`cuerpo`/`mira`/`otra`), carpeta, activa, sync (`auto`/`hora`).
 - `archivos[]`: id (`<cam>_NNN`), cam, ruta (relativa a EditorGameplay si está en el mismo disco), dur, fps, códec, t0, deriva, sync.
 - `momentos[]`: id, ini, fin, tipo (`disparos`/`voz`/`manual`/`tranquilo`), intensidad (`alta`/`media`/`baja`), estado (`pendiente`/`si`/`no`), camaras[] (`{t, cam}` = desde t se ve esa cámara), disparos[], nota, narracion (wav), narr_off.
-- `marca`: activa, nombre, color, tam, x, y, sombra, logo, logo_tam, logo_x, logo_y, logo_opacidad (posiciones relativas 0–1; tamaños relativos al lado corto).
+- `ajustes.extras`: últimas opciones de Exportar.
+- `marca`: contador, activa, nombre, color, tam, x, y, sombra, logo, logo_tam, logo_x, logo_y, logo_opacidad (posiciones relativas 0–1; tamaños relativos al lado corto).
 - Se escribe de forma atómica (`.tmp` + replace) para no corromperlo si se desenchufa el disco.
 
 ## Ideas apuntadas para siguientes versiones

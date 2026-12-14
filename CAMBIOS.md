@@ -1,5 +1,15 @@
 # Cambios
 
+## v1.4 · 14-dic-2026
+- 💀 **Contador de kills** arriba a la derecha (horizontal y vertical, pequeño). Sube solo con cada marca K. Si tu logo está en esa esquina, se coloca debajo. Se puede quitar en «Nombre y logo» o al exportar.
+- 🐢 **Cámara lenta en cada kill** (a mitad, 3 o 4 veces más lento). No se aplica a momentos con narración.
+- 🎵 **Música de fondo**: añade canciones desde Exportar (se guardan en la carpeta `musica`), va baja y con fundidos.
+- 🎬 **Intro y final** con tu logo y tu texto, en los vídeos largos y recopilatorios.
+- 🖼 **Miniatura automática** del mejor momento, con texto grande.
+- 💬 **Subtítulos automáticos** en los vídeos verticales (estilo shorts, en mayúsculas). La primera vez se descarga el programa de voz (~500 MB) dentro del editor.
+- ⚡ **Exportar con la tarjeta gráfica** (NVIDIA, Intel o AMD), opcional. Si el PC no tiene o falla, sigue solo con el procesador.
+- El logo nuevo va por defecto arriba a la izquierda (el contador va a la derecha).
+
 ## v1.3 · 14-dic-2026
 - **De 1 a 4 cámaras, las que tengas**: solo GoPro, solo RunCam, casco + mira, o varias. Cada cámara con su nombre, su tipo (cuerpo, mira u otra) y cómo se sincroniza: «Sonido + hora» (recomendado) o «Solo hora». Se pueden activar o desactivar después en «🎥 Cámaras» sin volver a analizar.
 - **Toda la partida en fragmentos por intensidad**: 🔥 alta, ⚡ media y 🌿 tranquilos (el resto de la partida en trozos de 45 s como mucho, cortados en silencios). Filtros «Con acción», «Lo mejor», «Tranquilos» y «Toda la partida» para revisar sin agobiarte.
