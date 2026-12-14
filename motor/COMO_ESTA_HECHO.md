@@ -47,4 +47,4 @@ Con ffmpeg y numpy instalados: `python3 motor/app/server.py --sin-navegador` y a
 Repositorio: https://github.com/pxrendio/editor-gameplays-airsoft
 1. Cambiar `VERSION` en `motor/app/server.py` y apuntar los cambios en `CAMBIOS.md`.
 2. Crear el zip `EditorGameplay.zip` con la carpeta `EditorGameplay/` (sin `motor/python`, `motor/ffmpeg` ni partidas; con `motor/paquetes/numpy-…whl`).
-3. Nueva Release con etiqueta `vX.Y` y el zip adjunto con ese nombre exacto: el enlace «releases/latest/download/EditorGameplay.zip» del README apunta siempre a la última.
+3. Desde la v1.4 el README descarga directamente la rama `main` (`archive/refs/heads/main.zip`): basta con hacer push. numpy se baja de PyPI con comprobación. Una Release es opcional (este entorno no puede crearlas).

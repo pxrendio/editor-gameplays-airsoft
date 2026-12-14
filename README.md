@@ -23,12 +23,12 @@
 
 ## Cómo empezar (3 pasos)
 
-**1. Descárgalo:** 👉 **[Descargar el Editor (zip)](https://github.com/pxrendio/editor-gameplays-airsoft/releases/latest/download/EditorGameplay.zip)**
+**1. Descárgalo:** 👉 **[Descargar el Editor (zip)](https://github.com/pxrendio/editor-gameplays-airsoft/archive/refs/heads/main.zip)**
 
 **2. Descomprímelo:** clic derecho en el zip → **Extraer todo…** → elige tu disco duro externo (o donde quieras) → **Extraer**.
-> ⚠️ No lo abras desde dentro del zip: extráelo primero.
+> ⚠️ No lo abras desde dentro del zip: extráelo primero. Puedes renombrar la carpeta a `EditorGameplay` si quieres.
 
-**3. Ábrelo:** entra en la carpeta `EditorGameplay` y haz doble clic en **`ABRIR_EDITOR.bat`**.
+**3. Ábrelo:** entra en la carpeta que se ha creado (`editor-gameplays-airsoft-main`) y haz doble clic en **`ABRIR_EDITOR.bat`**.
 
 La primera vez tarda unos minutos porque descarga lo que necesita (unos 120 MB, necesita internet esa única vez). Después se abre al momento, incluso sin internet.
 
