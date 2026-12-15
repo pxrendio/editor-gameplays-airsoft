@@ -79,6 +79,11 @@ def escribir_json(ruta, datos):
     tmp = ruta + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(datos, f, ensure_ascii=False, indent=1)
+        f.flush()
+        try:
+            os.fsync(f.fileno())   # que llegue de verdad al disco antes de sustituir
+        except OSError:
+            pass
     os.replace(tmp, ruta)   # escritura atomica: si se desenchufa el disco no se corrompe
 
 
@@ -111,16 +116,82 @@ def listar_proyectos():
     os.makedirs(PROYECTOS_DIR, exist_ok=True)
     salida = []
     for n in sorted(os.listdir(PROYECTOS_DIR)):
+        d = dir_proyecto(n)
+        if not os.path.isdir(d) or n.startswith('.'):
+            continue
         rj = ruta_json(n)
-        if os.path.exists(rj):
-            try:
-                p = leer_json(rj)
-                salida.append({'nombre': n, 'creado': p.get('creado'), 'estado': p.get('estado'),
-                               'momentos': len(p.get('momentos', [])),
-                               'aceptados': sum(1 for m in p.get('momentos', []) if m.get('estado') == 'si')})
-            except Exception:
-                salida.append({'nombre': n, 'estado': 'dañado'})
+        if not (os.path.exists(rj) or os.path.exists(rj + '.tmp') or os.path.isdir(dir_copias(n))):
+            continue
+        try:
+            p = leer_json(rj)
+            if not isinstance(p, dict) or 'momentos' not in p and 'archivos' not in p:
+                raise ValueError('incompleto')
+            salida.append({'nombre': n, 'creado': p.get('creado'), 'estado': p.get('estado'),
+                           'momentos': len(p.get('momentos', [])),
+                           'aceptados': sum(1 for m in p.get('momentos', []) if m.get('estado') == 'si')})
+        except Exception:
+            c = fuentes_recuperacion(n)
+            salida.append({'nombre': n, 'estado': 'dañado', 'danado': True,
+                           'recuperable': c[0]['fecha'] if c else None})
     return salida
+
+
+def _json_valido(ruta):
+    try:
+        q = leer_json(ruta)
+        return isinstance(q, dict) and ('momentos' in q or 'archivos' in q)
+    except Exception:
+        return False
+
+
+def fuentes_recuperacion(nombre):
+    """Versiones buenas de un proyecto, la mas reciente primero: el .tmp que quedo a medias
+    (si se puede leer entero) y las copias de seguridad."""
+    cands = []
+    tmp = ruta_json(nombre) + '.tmp'
+    if os.path.exists(tmp) and _json_valido(tmp):
+        cands.append(tmp)
+    d = dir_copias(nombre)
+    if os.path.isdir(d):
+        cands += [os.path.join(d, x) for x in os.listdir(d) if x.startswith('proyecto_') and x.endswith('.json')
+                  and _json_valido(os.path.join(d, x))]
+    cands.sort(key=os.path.getmtime, reverse=True)
+    return [{'ruta': c, 'fecha': time.strftime('%d/%m/%Y %H:%M', time.localtime(os.path.getmtime(c)))} for c in cands]
+
+
+def recuperar_proyecto(nombre):
+    """Pone la ultima version buena. El archivo danado se guarda aparte (no se borra)."""
+    c = fuentes_recuperacion(nombre)
+    if not c:
+        raise ValueError('No hay ninguna copia buena de este proyecto. Bórralo y vuelve a crearlo '
+                         '(tus vídeos originales no se han tocado).')
+    rj = ruta_json(nombre)
+    q = leer_json(c[0]['ruta'])
+    if os.path.exists(rj):
+        os.replace(rj, os.path.join(dir_proyecto(nombre), time.strftime('proyecto_danado_%Y%m%d_%H%M%S.json')))
+    q['nombre'] = nombre
+    escribir_json(rj, q)
+    return c[0]['fecha']
+
+
+def borrar_proyecto(nombre):
+    """Borra la carpeta del proyecto (analisis, copias de revision, narraciones y exportados).
+    Los videos originales de las camaras estan en otra carpeta y no se tocan."""
+    nombre = str(nombre or '')
+    d = os.path.realpath(dir_proyecto(nombre))
+    raiz = os.path.realpath(PROYECTOS_DIR)
+    if not nombre or os.path.dirname(d) != raiz or not os.path.isdir(d):
+        raise ValueError('No encuentro ese proyecto')
+    def quitar_solo_lectura(fn, ruta, _):
+        try:
+            os.chmod(ruta, 0o666)
+            fn(ruta)
+        except OSError:
+            pass
+    shutil.rmtree(d, onerror=quitar_solo_lectura)
+    if os.path.exists(d):
+        raise ValueError('No se ha podido borrar del todo (¿algún archivo abierto en otro programa?). '
+                         'Cierra lo que tenga abierto y vuelve a intentarlo.')
 
 
 CONFIG_RUTA = os.path.join(MOTOR_DIR, 'config', 'configuracion.json')
@@ -128,7 +199,7 @@ CONFIG_DEFECTO = {
     'render': {'crf': 20, 'preset': 'veryfast', 'audio_kbps': 192, 'horizontal': [1920, 1080],
                'vertical': [1080, 1920], 'vertical_reparto_mira': 0.5},
     'narracion': {'filtro': 'highpass=f=80', 'bajar_juego': 'threshold=0.02:ratio=8:attack=15:release=400'},
-    'deteccion_por_defecto': {'sensibilidad': 1.0, 'previo': 6.0, 'posterior': 3.0, 'union': 8.0,
+    'deteccion_por_defecto': {'sensibilidad': 1.0, 'solo_mios': False, 'previo': 6.0, 'posterior': 3.0, 'union': 8.0,
                               'mira_antes': 1.5, 'mira_despues': 1.0, 'fps': 30},
     'paletas': [{'id': 'natural', 'nombre': 'Natural', 'css': 'none', 'ffmpeg': ''}],
 }
@@ -1084,7 +1155,91 @@ def _tramos(bool_arr, min_len):
     return [(i, f) for i, f in zip(ini, fin) if f - i >= min_len]
 
 
-def detectar(p, avisar):
+# ----------------------------------------------------------------- solo mis disparos
+# Tus disparos se distinguen de los de los demas y de los ruidos de camara por:
+#  1) volumen: en la camara de la mira (pegada a tu replica) suenan muchisimo mas fuerte;
+#     en la de cuerpo/casco tambien, aunque menos;
+#  2) comparacion entre camaras: tu disparo suena mucho mas en la mira que en el cuerpo;
+#     uno lejano suena parecido en las dos;
+#  3) timbre: un disparo es un chasquido agudo; un golpe a la camara es grave y apagado;
+#  4) lo aprendido de tus kills (K): el disparo mas fuerte justo antes de cada K es tuyo.
+MIO_DB_MIRA = 18.0      # dB sobre el fondo para contar como tuyo (camara en la replica)
+MIO_DB_CUERPO = 14.0    # idem en camara de cuerpo/casco
+MIO_DIF_CAMARAS = 5.0   # dB mas fuerte en tu camara que en las otras
+
+
+def camara_propia(p):
+    """Camara que mejor oye TUS disparos: la de la mira si la hay; si no, la principal."""
+    acts = camaras(p, True)
+    for c in acts:
+        if c.get('tipo') == 'mira':
+            return c['id']
+    return cam_ref(p)
+
+
+class _Oido:
+    """Nivel de disparo (dB sobre el fondo) de una camara en cualquier instante global."""
+
+    def __init__(self, p, cam, cache):
+        self.tramos = []
+        for a in p['archivos']:
+            if a['cam'] != cam or a['t0'] is None or a.get('error'):
+                continue
+            try:
+                f = _cargar_feats(p, a, cache)
+            except Exception:
+                continue
+            h = f['hp'].astype(np.float32)
+            if len(h) < 50:
+                continue
+            self.tramos.append((a['t0'], 1 + a.get('deriva', 0), h - _mediana_movil(h, 300)))
+
+    def nivel(self, t, ventana=4):
+        for t0, esc, d in self.tramos:
+            i = int(round((t - t0) / esc * FPS_A))
+            if 0 <= i < len(d):
+                return float(d[max(0, i - ventana):i + ventana + 1].max())
+        return None
+
+
+def filtrar_mios(p, disparos_cam, oidos, aj, avisos=None):
+    """disparos_cam: [(t, fuerza_d, cam, timbre_ok)] de la camara propia. Devuelve los tuyos."""
+    if not disparos_cam:
+        return []
+    sens = max(0.3, aj.get('sensibilidad', 1.0))
+    propia = disparos_cam[0][2]
+    tipo = (camara(p, propia) or {}).get('tipo')
+    umbral = (MIO_DB_MIRA if tipo == 'mira' else MIO_DB_CUERPO) / sens
+    otras = [o for c, o in oidos.items() if c != propia]
+    dif_min = MIO_DIF_CAMARAS / sens
+
+    # aprender de las kills: el disparo mas fuerte en los 3 s antes de cada K
+    kills = sorted(m['t'] for m in p.get('marcas', []) if m.get('tipo') == 'kill')
+    ts = np.array([x[0] for x in disparos_cam])
+    aprendidos = []
+    for tk in kills:
+        sel = [x for x in disparos_cam if tk - 3.0 <= x[0] <= tk + 0.3]
+        if sel:
+            aprendidos.append(max(x[1] for x in sel))
+    if len(aprendidos) >= 3:
+        umbral = min(umbral, max(9.0 / sens, float(np.median(aprendidos)) - 8.0))
+        if avisos is not None:
+            avisos.append('🎯 «Solo mis disparos» ha aprendido de %d kills: tus disparos suenan ~%.0f dB sobre el fondo.'
+                          % (len(aprendidos), float(np.median(aprendidos))))
+    mios = []
+    for t, fz, cam, timbre_ok in disparos_cam:
+        if not timbre_ok or fz < umbral:
+            continue
+        if otras:
+            nv = [o.nivel(t) for o in otras]
+            nv = [x for x in nv if x is not None]
+            if nv and fz - max(nv) < dif_min:
+                continue     # suena casi igual en las otras camaras: es de otro jugador
+        mios.append((t, fz, cam))
+    return mios
+
+
+def detectar(p, avisar, avisos=None):
     aj = p['ajustes']
     cache = {}
     dur = p.get('duracion', 0)
@@ -1094,14 +1249,27 @@ def detectar(p, avisar):
     grito_g = np.zeros(n, np.float32)
     activas = {c['id'] for c in camaras(p, True)}
     ref = cam_ref(p)
+    solo_mios = bool(aj.get('solo_mios'))
+    propia = camara_propia(p) if solo_mios else None
+    mios_cand = []
     arch = [a for a in p['archivos'] if a['t0'] is not None and not a.get('error') and a['cam'] in activas]
     for k, a in enumerate(arch):
         avisar('Buscando disparos y voz: %s' % a['nombre'], (k + 1) / max(1, len(arch)))
         f = _cargar_feats(p, a, cache)
         idx, fuerza = detectar_disparos(f['hp'], aj['sensibilidad'], f['voz'])
         esc = 1 + a.get('deriva', 0)
-        for i, fz in zip(idx, fuerza):
-            disparos.append((a['t0'] + i / FPS_A * esc, float(fz), a['cam']))
+        if solo_mios:
+            if a['cam'] == propia:
+                h = f['hp'].astype(np.float32)
+                tot = f['tot'].astype(np.float32)
+                vz = f['voz'].astype(np.float32)
+                for i, fz in zip(idx, fuerza):
+                    # timbre: agudo y no dominado por graves (golpes a la camara, viento, manipulacion)
+                    timbre_ok = (h[i] - vz[i]) > 0 and (h[i] - tot[i]) > -10
+                    mios_cand.append((a['t0'] + i / FPS_A * esc, float(fz), a['cam'], bool(timbre_ok)))
+        else:
+            for i, fz in zip(idx, fuerza):
+                disparos.append((a['t0'] + i / FPS_A * esc, float(fz), a['cam']))
         if a['cam'] == ref:      # la voz se escucha en la camara principal
             act, suav = detectar_voz(f['voz'], f['hp'])
             i0 = int(round(a['t0'] * FPS_A))
@@ -1109,6 +1277,9 @@ def detectar(p, avisar):
             if m > 0:
                 voz_g[i0:i0 + m] |= act[:m]
                 grito_g[i0:i0 + m] = np.maximum(grito_g[i0:i0 + m], suav[:m])
+    if solo_mios:
+        oidos = {c: _Oido(p, c, cache) for c in activas}
+        disparos = filtrar_mios(p, sorted(mios_cand), oidos, aj, avisos)
     disparos.sort()
     dedup = []                  # el mismo disparo oido por varias camaras cuenta una vez
     for t, fz, cam in disparos:
@@ -2143,8 +2314,9 @@ def analizar(nombre, avisar, cancelar, solo_detectar=False):
         sincronizar(p, avisar)
         guardar(p)
     avisar('Detectando momentos…', 0)
-    detectar(p, avisar)
+    extra = []
+    detectar(p, avisar, extra)
     p['estado'] = 'listo'
-    p['avisos'] = list(p.get('ilegibles', [])) + ['%s: %s' % (a['nombre'], a.get('error') or a.get('aviso')) for a in p['archivos'] if a.get('error') or a.get('aviso')]
+    p['avisos'] = list(p.get('ilegibles', [])) + ['%s: %s' % (a['nombre'], a.get('error') or a.get('aviso')) for a in p['archivos'] if a.get('error') or a.get('aviso')] + extra
     guardar(p)
     return {'avisos': p['avisos']}

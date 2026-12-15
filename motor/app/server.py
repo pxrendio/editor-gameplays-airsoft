@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nucleo  # noqa: E402
 
 WEB = os.path.join(nucleo.APP_DIR, 'web')
-VERSION = '1.5'
+VERSION = '1.6'
 URL_VERSION = 'https://raw.githubusercontent.com/pxrendio/editor-gameplays-airsoft/main/motor/app/server.py'
 CANDADO_GUARDAR = threading.Lock()   # dos guardados a la vez no se pisan
 _VERSION_NUEVA = {}
@@ -327,7 +327,7 @@ class Manejador(BaseHTTPRequestHandler):
                 solo = bool(datos.get('solo_detectar'))
                 if 'ajustes' in datos:
                     p = nucleo.cargar(nombre)
-                    p['ajustes'].update({k: (float(v) if isinstance(v, (int, float)) else v) for k, v in datos['ajustes'].items()})
+                    p['ajustes'].update({k: (float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v) for k, v in datos['ajustes'].items()})
                     nucleo.guardar(p)
                 TRABAJO.lanzar('analizar', nombre, lambda av, ca: nucleo.analizar(nombre, av, ca, solo))
                 return self._json({'ok': True})
@@ -365,6 +365,15 @@ class Manejador(BaseHTTPRequestHandler):
                     nucleo.copia_seguridad(q['p'])
                     nucleo.guardar(p)
                     return self._json({'ok': True})
+            if ruta in ('/api/borrar_proyecto', '/api/recuperar_proyecto'):
+                e = TRABAJO.info()
+                if e.get('activo') and e.get('proyecto') == q['p']:
+                    return self._error('Este proyecto está analizando o exportando. Espera a que acabe o cancélalo.')
+                with CANDADO_GUARDAR:
+                    if ruta == '/api/borrar_proyecto':
+                        nucleo.borrar_proyecto(q['p'])
+                        return self._json({'ok': True})
+                    return self._json({'ok': True, 'fecha': nucleo.recuperar_proyecto(q['p'])})
             if ruta == '/api/restaurar':
                 with CANDADO_GUARDAR:
                     nucleo.restaurar_copia(q['p'], str(datos.get('archivo') or ''))

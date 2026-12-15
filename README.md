@@ -8,6 +8,7 @@
 
 - 🎥 **De 1 a 4 cámaras**: solo GoPro, solo RunCam o varias. Las que no uses, las desactivas.
 - 🔊 **Sincroniza las cámaras solo**, por el sonido de los disparos (o por la hora, si lo prefieres). Da igual que la hora de las cámaras esté mal.
+- 🎯 **Solo tus disparos**: puede ignorar los de otros jugadores y los ruidos de la cámara.
 - 🔫 **Parte la partida en fragmentos por intensidad** (🔥 lo mejor, ⚡ acción, 🌿 tranquilo). Empiezas por lo bueno y no tienes que tragarte horas de vídeo.
 - ⌨️ **Revisas a toda velocidad:** pulsas Enter para verlo, **A** si te gusta y **X** si no.
 - 🎬 **Cambia de cámara solo:** cámara de cuerpo normalmente y la mira justo cuando disparas.

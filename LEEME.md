@@ -72,6 +72,9 @@ Funciona igual en el PC de casa que en el portátil aunque el disco cambie de le
 
 - **Una cámara no encaja** (lo ves con B · Todas en un disparo): botón *🎥 Cámaras*, pulsa *ver* y muévela con los botones (1f = un fotograma). Si una cámara no tiene sonido útil, cámbiala a «Solo hora».
 - **No quiero una cámara en el montaje**: *🎥 Cámaras* → quita «usar» → *Aplicar*. Sus vídeos no se borran y puedes volver a activarla.
+- **Detecta disparos de otros jugadores o ruidos de la cámara**: *🔍 Detección* → marca **🎯 Solo mis disparos** → *Detectar de nuevo*. Si ahora se deja disparos tuyos, sube la sensibilidad. Marca tus kills con K: con 3 o más aprende cómo suenan tus disparos.
+- **Un proyecto sale «⚠ Dañado»**: pulsa *🩹 Recuperar* en la pantalla de inicio (vuelve a la última copia buena). Si no hay copia, bórralo con 🗑 y créalo de nuevo: tus vídeos originales no se tocan.
+- **Borrar un proyecto**: botón 🗑 en la pantalla de inicio. Se borran el análisis y los vídeos exportados de ese proyecto, no tus vídeos originales.
 - **Detecta poco o demasiado**: botón *🔍 Detección*, sube o baja la sensibilidad y *Detectar de nuevo* (tarda segundos y respeta lo que ya revisaste).
 - **Moví los vídeos de carpeta**: crea una partida nueva apuntando a la carpeta nueva.
 - **El portátil va lento al revisar**: es normal la primera vez si las copias no están hechas. Analiza en el PC de casa.

@@ -53,9 +53,49 @@ async function cargarInicio() {
   const j = await api('/api/proyectos');
   const cont = $('#lista-proyectos');
   if (!j.proyectos.length) { cont.innerHTML = '<p class="nota">Aún no hay proyectos. Crea uno a la derecha.</p>'; return; }
-  cont.innerHTML = j.proyectos.map(p => `<div class="proy" data-p="${esc(p.nombre)}"><div><b>${esc(p.nombre)}</b>
-    <div class="meta">${esc(p.creado || '')} · ${p.momentos || 0} momentos · ${p.aceptados || 0} aceptados · ${esc(p.estado || '')}</div></div></div>`).join('');
-  $$('.proy').forEach(el => el.onclick = () => abrirProyecto(el.dataset.p));
+  cont.innerHTML = j.proyectos.map(p => `<div class="proy${p.danado ? ' danado' : ''}" data-p="${esc(p.nombre)}"><div class="hueco"><b>${esc(p.nombre)}</b>
+    <div class="meta">${p.danado ? '⚠ Dañado · ' + (p.recuperable ? 'se puede recuperar (copia del ' + esc(p.recuperable) + ')' : 'no hay copia buena')
+      : `${esc(p.creado || '')} · ${p.momentos || 0} momentos · ${p.aceptados || 0} aceptados · ${esc(p.estado || '')}`}</div></div>
+    ${p.danado && p.recuperable ? '<button class="principal" data-recuperar>🩹 Recuperar</button>' : ''}
+    <button class="proy-quitar" data-quitar title="Borrar este proyecto">🗑</button></div>`).join('');
+  $$('.proy').forEach(el => el.onclick = e => {
+    const n = el.dataset.p, p = j.proyectos.find(x => x.nombre === n);
+    if (e.target.closest('[data-quitar]')) return dialogoQuitarProyecto(n);
+    if (e.target.closest('[data-recuperar]') || p.danado) return dialogoRecuperar(p);
+    abrirProyecto(n).catch(err => alerta('No se pudo abrir: ' + err.message));
+  });
+}
+
+function dialogoQuitarProyecto(nombre) {
+  modal(`<h2>🗑 ¿Borrar «${esc(nombre)}»?</h2>
+    <p>Se borra el proyecto: lo que has revisado, las marcas, las narraciones, las copias de revisión y <b>los vídeos exportados</b> que hay en su carpeta <code>exportados</code>.</p>
+    <p>Tus <b>vídeos originales</b> de las cámaras <b>no se tocan</b>: puedes crear la partida otra vez cuando quieras.</p>
+    <p class="nota">Si quieres conservar algún vídeo exportado, cópialo antes a otro sitio.</p>
+    <div class="fila"><button id="bp-abrir">Abrir su carpeta</button><span class="hueco"></span><button onclick="cerrarModal()">Cancelar</button><button class="peligro" id="bp-si">Borrar para siempre</button></div>`);
+  $('#bp-abrir').onclick = () => api('/api/abrir?p=' + encodeURIComponent(nombre), {}).catch(e => toast(e.message));
+  $('#bp-si').onclick = async () => {
+    try { await api('/api/borrar_proyecto?p=' + encodeURIComponent(nombre), {}); cerrarModal(); toast('Proyecto borrado'); cargarInicio(); }
+    catch (e) { alerta('No se pudo borrar: ' + e.message); }
+  };
+}
+
+function dialogoRecuperar(p) {
+  if (!p.recuperable) {
+    return modal(`<h2>⚠ «${esc(p.nombre)}» está dañado</h2>
+      <p>El archivo del proyecto se estropeó (suele pasar si el disco se desconecta mientras guarda) y no hay ninguna copia buena.</p>
+      <p>Bórralo con 🗑 y crea la partida otra vez: tus <b>vídeos originales no se han tocado</b>.</p>
+      <div class="fila"><span class="hueco"></span><button onclick="cerrarModal()">Cerrar</button></div>`);
+  }
+  modal(`<h2>🩹 Recuperar «${esc(p.nombre)}»</h2>
+    <p>El archivo del proyecto se estropeó (suele pasar si el disco se desconecta mientras guarda). Vuelvo a la última versión buena, del <b>${esc(p.recuperable)}</b>.</p>
+    <p class="nota">Puede que falten los últimos cambios de después de esa hora. El archivo estropeado se queda en la carpeta del proyecto como <code>proyecto_danado_….json</code>.</p>
+    <div class="fila"><span class="hueco"></span><button onclick="cerrarModal()">Cancelar</button><button class="principal" id="rp-si">Recuperar</button></div>`);
+  $('#rp-si').onclick = async () => {
+    try {
+      const r = await api('/api/recuperar_proyecto?p=' + encodeURIComponent(p.nombre), {});
+      cerrarModal(); toast('✔ Recuperado (versión del ' + r.fecha + ')', 3000); await cargarInicio(); abrirProyecto(p.nombre).catch(e => alerta(e.message));
+    } catch (e) { alerta('No se pudo recuperar: ' + e.message); }
+  };
 }
 
 let nCamForm = 0;
@@ -972,6 +1012,8 @@ function dialogoDeteccion() {
   modal(`<h2>Detección de momentos</h2>
     <p class="nota">Vuelve a buscar momentos con otros ajustes (tarda segundos). Lo que ya aceptaste, descartaste o editaste se respeta.</p>
     <label>Sensibilidad a disparos: <b id="d-sv">${a.sensibilidad}</b><input type="range" id="d-s" min="0.4" max="2.5" step="0.1" value="${a.sensibilidad}"></label>
+    <label class="mini"><input type="checkbox" id="d-mios" ${a.solo_mios ? 'checked' : ''}> 🎯 <b>Solo mis disparos</b></label>
+    <p class="nota">Ignora los disparos de otros jugadores y los ruidos de la cámara. Funciona con una sola cámara o con varias: escucha sobre todo la cámara de la <b>mira</b> (si la tienes) y compara con las demás. Si has marcado al menos 3 kills (K), aprende cómo suenan tus disparos. Si se deja disparos tuyos, sube la sensibilidad.</p>
     <label>Segundos antes del primer disparo <input type="number" id="d-pre" step="0.5" value="${a.previo}"></label>
     <label>Segundos después del último <input type="number" id="d-post" step="0.5" value="${a.posterior}"></label>
     <label>Unir disparos separados menos de (s) <input type="number" id="d-u" step="1" value="${a.union}"></label>
@@ -980,7 +1022,7 @@ function dialogoDeteccion() {
     <div class="fila"><button id="d-todo" title="Vuelve a leer los vídeos (solo si añadiste archivos)">Reanalizar vídeos</button><span class="hueco"></span><button onclick="cerrarModal()">Cancelar</button><button class="principal" id="d-ok">Detectar de nuevo</button></div>`);
   $('#d-s').oninput = e => $('#d-sv').textContent = e.target.value;
   const lanzar = async solo => {
-    const aj = { sensibilidad: +$('#d-s').value, previo: +$('#d-pre').value, posterior: +$('#d-post').value, union: +$('#d-u').value, mira_antes: +$('#d-ma').value, mira_despues: +$('#d-md').value };
+    const aj = { solo_mios: $('#d-mios').checked, sensibilidad: +$('#d-s').value, previo: +$('#d-pre').value, posterior: +$('#d-post').value, union: +$('#d-u').value, mira_antes: +$('#d-ma').value, mira_despues: +$('#d-md').value };
     try {
       await api('/api/guardar?p=' + encodeURIComponent(P.nombre), { momentos: P.momentos });
       await api('/api/analizar?p=' + encodeURIComponent(P.nombre), { solo_detectar: solo, ajustes: aj });

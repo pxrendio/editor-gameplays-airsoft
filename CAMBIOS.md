@@ -1,5 +1,11 @@
 # Cambios
 
+## v1.6 · 15-dic-2026
+- 🎯 **Solo mis disparos** (en «🔍 Detección»): ignora los disparos de otros jugadores y los ruidos de la cámara (golpes, roces). Sirve con solo la mira, solo la cámara de cuerpo o las dos: escucha sobre todo la cámara de la mira y, si hay más, descarta lo que suena igual en todas (disparos lejanos). Con 3 o más kills marcadas (K), aprende cómo suenan tus disparos.
+- 🗑 **Borrar proyectos** desde la pantalla de inicio (con aviso; los vídeos originales no se tocan).
+- 🩹 **Recuperar un proyecto dañado**: si el archivo del proyecto se estropea (por ejemplo, al desenchufar el disco mientras guarda), sale «⚠ Dañado» con un botón que vuelve a la última versión buena. El archivo estropeado se guarda aparte.
+- Guardado más seguro: el editor espera a que el disco confirme cada guardado antes de dar el cambio por hecho.
+
 ## v1.5 · 14-dic-2026
 - 💾 **Todo se guarda solo mientras editas**: aceptar, descartar, recortes, cámaras, marcas, color, extras de exportación… Arriba ves «✓ Guardado». Si el disco se desconecta sale «⚠ Sin guardar» y lo reintenta solo cada 3 segundos. Si cierras el navegador de golpe, lo último también se guarda.
 - ↩ **Sigues donde lo dejaste**: al abrir un proyecto vuelves al mismo fragmento, la misma posición y los mismos filtros.

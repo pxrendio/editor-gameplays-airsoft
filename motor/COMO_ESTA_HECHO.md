@@ -30,6 +30,11 @@ Notas técnicas para quien modifique el editor (Saul o Claude). Mantener este ar
 - `/api/version_nueva` lee `VERSION` del server.py de `main` en raw.githubusercontent (caché 6 h, sin internet = nada) y el inicio muestra el aviso.
 - `ACTUALIZAR.bat` → `motor/actualizar.ps1`: baja main.zip, copia `motor/app` y `motor/config` a `motor/_version_anterior_<v>`, sustituye app, config y los scripts/textos de la raíz. No toca proyectos, musica, python, ffmpeg ni whisper. El propio ACTUALIZAR.bat no se sustituye mientras corre.
 
+## Solo mis disparos, borrar y recuperar (v1.6)
+- `ajustes.solo_mios`: `detectar` solo usa candidatos de `camara_propia` (mira si hay; si no, la principal) con timbre agudo (hp > voz y hp − tot > −10 dB). `filtrar_mios`: umbral 18 dB sobre el fondo (mira) o 14 dB (cuerpo), dividido por la sensibilidad; con más cámaras activas descarta si no suena ≥5 dB más que en las otras (`_Oido.nivel`). Con ≥3 kills aprende: umbral = mediana del disparo más fuerte en los 3 s antes de cada K − 8 dB. **Valores sin ajustar con audio real**: afinarlos con partidas de verdad.
+- `listar_proyectos` marca `danado` y `recuperable`; `fuentes_recuperacion` (el .tmp legible y `copias/`), `recuperar_proyecto` (guarda el roto como `proyecto_danado_*.json`), `borrar_proyecto` (rmtree dentro de `proyectos/`). Endpoints `/api/borrar_proyecto` y `/api/recuperar_proyecto` (rechazados si hay un trabajo con ese proyecto).
+- `escribir_json` hace fsync antes del replace.
+
 ## Modelo de datos (`proyectos/<p>/proyecto.json`)
 - Tiempo **global** en segundos desde el inicio de la sesión. Archivo: `global = t0 + t_local * (1 + deriva)`.
 - `camaras[]`: id (`c1`…`c4`; proyectos antiguos `gopro`/`runcam`), nombre, tipo (`cuerpo`/`mira`/`otra`), carpeta, activa, sync (`auto`/`hora`).

@@ -149,3 +149,12 @@ label.mini input[type=color] { display:inline-block; width:44px; margin:0; }
 #aviso-version { background: #2d4a1f; border: 1px solid #6fbf4a; color: #e6ffd9; padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; }
 ul.copias { list-style: none; padding: 0; max-height: 50vh; overflow: auto; }
 ul.copias li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid #333; }
+
+/* v1.6: borrar y recuperar proyectos */
+.proy .hueco { flex: 1; }
+.proy-quitar { background: none; border: 1px solid transparent; opacity: .55; }
+.proy-quitar:hover { opacity: 1; border-color: #ff6b6b; }
+.proy.danado { border-color: #b8862b; }
+.proy.danado .meta { color: #e8c468; }
+button.peligro { background: #a33; border-color: #c44; color: #fff; }
+button.peligro:hover { background: #c33; }
