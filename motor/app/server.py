@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nucleo  # noqa: E402
 
 WEB = os.path.join(nucleo.APP_DIR, 'web')
-VERSION = '1.7'
+VERSION = '1.8'
 URL_VERSION = 'https://raw.githubusercontent.com/pxrendio/editor-gameplays-airsoft/main/motor/app/server.py'
 CANDADO_GUARDAR = threading.Lock()   # dos guardados a la vez no se pisan
 _VERSION_NUEVA = {}

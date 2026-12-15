@@ -33,7 +33,7 @@ let filtro = 'todos';
 let modoMontaje = false;
 let ambas = false;
 let vistaLibre = null;        // cámara fuera de momentos
-let deshacer = [];
+let deshacer = [], rehacer = [];
 let grab = null;              // estado de grabación de narración
 let filtroInt = 'accion';     // accion | alta | baja | todas
 let vids = {};                // un <video> por cámara activa
@@ -188,7 +188,7 @@ async function abrirProyecto(nombre) {
   }
   const faltan = P.archivos.filter(a => !a.existe).length;
   if (faltan) toast(`⚠ No encuentro ${faltan} vídeos originales: puedes revisar, pero no exportar.`, 5000);
-  actual = -1; deshacer = [];
+  actual = -1; deshacer = []; rehacer = []; botonesDeshacer();
   montarCamaras();
   pintarLista(); pintarMarcas(); redimensionar(); aplicarColor(); actualizarMarcaPrev();
   PEND.clear(); estadoGuardado('ok');
@@ -324,7 +324,30 @@ async function dialogoCopias() {
 }
 
 function guardar() { marcarCambio('momentos'); resumen(); }
-function instantanea() { deshacer.push(JSON.stringify(P.momentos)); if (deshacer.length > 80) deshacer.shift(); }
+// deshacer / rehacer: foto de todo lo que se edita (fragmentos, marcas, caras, color, hit marker)
+function estadoEditable() {
+  return JSON.stringify({ momentos: P.momentos, marcas: P.marcas || [], pixelados: P.pixelados || [],
+    paleta: P.ajustes.paleta, vineta: P.ajustes.vineta, hm: { hm: P.marca.hm, hm_color: P.marca.hm_color, hm_img: P.marca.hm_img, hm_tam: P.marca.hm_tam } });
+}
+function instantanea() {
+  const e = estadoEditable();
+  if (deshacer[deshacer.length - 1] === e) return;
+  deshacer.push(e); if (deshacer.length > 100) deshacer.shift();
+  rehacer = []; botonesDeshacer();
+}
+function botonesDeshacer() {
+  const u = $('#btn-deshacer'), r = $('#btn-rehacer'); if (!u) return;
+  u.disabled = !deshacer.length; r.disabled = !rehacer.length;
+}
+function ponerEstado(txt) {
+  const e = JSON.parse(txt);
+  P.momentos = e.momentos; P.marcas = e.marcas; P.pixelados = e.pixelados;
+  P.ajustes.paleta = e.paleta; P.ajustes.vineta = e.vineta; Object.assign(P.marca, e.hm);
+  if (typeof pixSel !== 'undefined') pixSel = null;
+  actual = Math.max(0, Math.min(actual, P.momentos.length - 1));
+  marcarCambio('momentos', 'marcas', 'pixelados', 'ajustes', 'marca');
+  pintarLista(); pintarDetalle(); pintarMarcas(); resumen(); aplicarColor(); botonesDeshacer();
+}
 
 // ---------------------------------------------------------------- lista de momentos
 function ordenados() {
@@ -714,17 +737,22 @@ function nuevoMomento() {
   actual = P.momentos.indexOf(m); guardar(); pintarLista(); pintarDetalle(); toast('Momento nuevo (ajusta con I / O)');
 }
 function dividir() {
-  const m = P.momentos[actual]; if (!m || T <= m.ini + 0.5 || T >= m.fin - 0.5) return toast('Pon el cabezal dentro del momento para dividirlo');
+  const m = P.momentos[actual]; if (!m || T <= m.ini + 0.5 || T >= m.fin - 0.5) return toast('Pon el cabezal dentro del fragmento (no en los bordes) para cortarlo');
   instantanea();
   const b = JSON.parse(JSON.stringify(m)); b.id = 'm' + Date.now(); b.ini = T; b.narracion = null;
   b.camaras = [{ t: T, cam: camaraPrograma(T) }].concat((m.camaras || []).filter(c => c.t > T));
   m.fin = T; m.camaras = (m.camaras || []).filter(c => c.t < T);
-  P.momentos.splice(actual + 1, 0, b); guardar(); pintarLista(); pintarDetalle(); toast('Momento dividido');
+  P.momentos.splice(actual + 1, 0, b); guardar(); pintarLista(); pintarDetalle(); toast('✂ Cortado en 2 trozos: acepta (A) o descarta (X) cada uno', 2500);
 }
 function undo() {
+  const ahora = estadoEditable();
+  while (deshacer.length && deshacer[deshacer.length - 1] === ahora) deshacer.pop();   // fotos sin cambios
   if (!deshacer.length) return toast('Nada que deshacer');
-  P.momentos = JSON.parse(deshacer.pop()); actual = Math.min(actual, P.momentos.length - 1);
-  guardar(); pintarLista(); pintarDetalle(); toast('Deshecho', 800);
+  rehacer.push(estadoEditable()); ponerEstado(deshacer.pop()); toast('↶ Deshecho', 800);
+}
+function redo() {
+  if (!rehacer.length) return toast('Nada que rehacer');
+  deshacer.push(estadoEditable()); ponerEstado(rehacer.pop()); toast('↷ Rehecho', 800);
 }
 
 // ---------------------------------------------------------------- marcas (kill, divertido, épico)
@@ -736,6 +764,7 @@ function ponerMarca(tipo) {
   P.marcas = P.marcas || [];
   const t = +T.toFixed(2);
   const cerca = P.marcas.find(x => x.tipo === tipo && Math.abs(x.t - t) < 1.5);
+  instantanea();
   if (cerca) { P.marcas.splice(P.marcas.indexOf(cerca), 1); guardarMarcas(); pintarLista(); return toast('Marca quitada', 900); }
   P.marcas.push({ id: 'k' + Date.now(), t, tipo });
   P.marcas.sort((a, b) => a.t - b.t);
@@ -749,7 +778,7 @@ function pintarMarcas() {
     <span class="nota">${fmt(x.t)}</span><span class="hueco"></span><button data-borrar="${x.id}" title="Quitar marca">✕</button></div>`).join('')
     : '<p class="nota" style="padding:10px">Aún no hay marcas.</p>';
   $$('.marca-it').forEach(el => el.onclick = e => {
-    if (e.target.dataset.borrar) { P.marcas = P.marcas.filter(x => x.id !== e.target.dataset.borrar); guardarMarcas(); pintarLista(); return; }
+    if (e.target.dataset.borrar) { instantanea(); P.marcas = P.marcas.filter(x => x.id !== e.target.dataset.borrar); guardarMarcas(); pintarLista(); return; }
     const t = +el.dataset.t, i = P.momentos.findIndex(m => t >= m.ini && t <= m.fin);
     if (i >= 0 && i !== actual) { actual = i; pintarLista(); pintarDetalle(); }
     buscar(Math.max(0, t - 3));
@@ -885,7 +914,8 @@ document.addEventListener('keydown', e => {
     case 'c': usado(); dividir(); break;
     case 'r': usado(); if (sh) { localStorage.removeItem('micro-elegido'); toast('Te preguntaré el micro la próxima vez'); } else grabarNarracion(); break;
     case 'v': usado(); $('#btn-montaje').click(); break;
-    case 'z': usado(); undo(); break;
+    case 'z': usado(); if (sh) redo(); else undo(); break;
+    case 'y': if (e.ctrlKey || e.metaKey) { usado(); redo(); } break;
     case 'h': case '?': usado(); ayuda(); break;
   }
 });
@@ -1115,9 +1145,9 @@ function dialogoColor() {
     const cv = el.querySelector('canvas'), g = cv.getContext('2d');
     const p = CONFIG.paletas.find(x => x.id === el.dataset.pal);
     try { g.filter = p.css && p.css !== 'none' ? p.css : 'none'; g.drawImage(v, 0, 0, cv.width, cv.height); } catch { }
-    el.onclick = () => { P.ajustes.paleta = p.id; $$('.paleta').forEach(x => x.classList.toggle('activa', x === el)); guardarAjustes(); aplicarColor(); };
+    el.onclick = () => { instantanea(); P.ajustes.paleta = p.id; $$('.paleta').forEach(x => x.classList.toggle('activa', x === el)); guardarAjustes(); aplicarColor(); };
   });
-  $('#c-vin').onchange = e => { P.ajustes.vineta = e.target.checked; guardarAjustes(); aplicarColor(); };
+  $('#c-vin').onchange = e => { instantanea(); P.ajustes.vineta = e.target.checked; guardarAjustes(); aplicarColor(); };
 }
 function guardarAjustes() { marcarCambio('ajustes'); }
 $('#btn-color').onclick = dialogoColor;
@@ -1335,7 +1365,7 @@ function montarHM() {
   muestra.onerror = () => { muestra.removeAttribute('src'); };
   const cambiar = async () => { marcarCambio('marca'); try { await subirHM(); } catch (e) { toast('No se pudo guardar el hit marker: ' + e.message); } };
   $$('[data-hmcol]').forEach(b => b.onclick = () => {
-    P.marca.hm_color = b.dataset.hmcol; P.marca.hm_img = false; P.marca.hm = true; $('#ex-hm').checked = true;
+    instantanea(); P.marca.hm_color = b.dataset.hmcol; P.marca.hm_img = false; P.marca.hm = true; $('#ex-hm').checked = true;
     $$('[data-hmcol]').forEach(x => x.classList.toggle('activo', x === b)); cambiar();
   });
   $('#ex-hm').onchange = () => { P.marca.hm = $('#ex-hm').checked; if (P.marca.hm && !P.marca.hm_img) cambiar(); else marcarCambio('marca'); };
@@ -1445,7 +1475,7 @@ $('#pix-nueva').onclick = () => { pixArmado = !pixArmado; $('#pix-nueva').classL
 $('#pix-tam').oninput = e => { if (pixSel) { pixSel.r = +e.target.value; marcarCambio('pixelados'); } };
 $('#pix-borrar').onclick = () => {
   if (!pixSel) return toast('Pincha primero en el óvalo que quieres quitar');
-  P.pixelados = P.pixelados.filter(x => x !== pixSel); pixSel = null; marcarCambio('pixelados'); toast('Cara quitada', 1200);
+  instantanea(); P.pixelados = P.pixelados.filter(x => x !== pixSel); pixSel = null; marcarCambio('pixelados'); toast('Cara quitada', 1200);
 };
 $('#pix-capa').addEventListener('pointerdown', e => {
   if (!modoPix || !P) return;
@@ -1455,7 +1485,7 @@ $('#pix-capa').addEventListener('pointerdown', e => {
   const { x, y } = relPix(e, cam);
   $('#pix-capa').setPointerCapture(e.pointerId);
   if (pixArmado) {
-    pixArmado = false; $('#pix-nueva').classList.remove('armado');
+    instantanea(); pixArmado = false; $('#pix-nueva').classList.remove('armado');
     pixSel = { id: 'c' + Date.now().toString(36), cam, r: +$('#pix-tam').value, pts: [] };
     P.pixelados.push(pixSel);
     ponPunto(pixSel, T, x, y);
@@ -1465,7 +1495,7 @@ $('#pix-capa').addEventListener('pointerdown', e => {
   }
   const o = ovaloEn(e, cam);
   pixSel = o;
-  if (o) { $('#pix-tam').value = o.r; pixArr = { px: o, t0: T, graba: reproduciendo, ultimo: T }; }
+  if (o) { instantanea(); $('#pix-tam').value = o.r; pixArr = { px: o, t0: T, graba: reproduciendo, ultimo: T }; }
 });
 $('#pix-capa').addEventListener('pointermove', e => {
   if (!pixArr) return;
@@ -1492,6 +1522,9 @@ $('#pix-capa').addEventListener('wheel', e => {
 // ---------------------------------------------------------------- arranque
 api('/api/config').then(c => { CONFIG = c; $('#version').textContent = c.version; aplicarColor();
   const fb = (c.feedback_url || '#'); $('#btn-opinion').href = fb; $('#link-opinion').href = fb; }).catch(() => { });
+$('#btn-cortar').onclick = () => P && dividir();
+$('#btn-deshacer').onclick = () => P && undo();
+$('#btn-rehacer').onclick = () => P && redo();
 $('#estado-guardado').onclick = () => P && dialogoCopias().catch(e => alerta(e.message));
 api('/api/version_nueva').then(v => {
   if (!v.nueva) return;

@@ -39,8 +39,10 @@ Funciona igual en el PC de casa que en el portátil aunque el disco cambie de le
 
 12. **🟣 Pixelar caras**: botón *🟣 Caras* (abajo, junto a K F E) → *● Nueva cara* → pincha en la cara y **mantén el ratón encima mientras se mueve**; el vídeo va a ¼ de velocidad para que te dé tiempo. Al soltar, el óvalo termina ahí. Para corregir un trozo: pausa, pincha en el óvalo y arrástralo a su sitio (o vuelve a darle al play y arrastra encima para regrabar ese trozo). Rueda del ratón = tamaño, *Supr* = quitar. Cada óvalo va pegado a su cámara: si el montaje cambia a otra cámara, no sale.
 13. **🎯 Hit marker**: en *Exportar → Extras*, elige color (o *Tu imagen…*, mejor PNG con fondo transparente) y tamaño. Sale en cada kill que marcaste con K.
-14. **Se guarda solo**: todo lo que haces se guarda en el proyecto al momento (arriba pone «✓ Guardado»). No hay botón de guardar. Al volver a abrir la partida sigues en el mismo fragmento y con los mismos filtros.
-15. **Copias de seguridad**: cada 5 minutos de edición se hace una copia (las 20 últimas). Clic en «✓ Guardado» → *Volver a esta*. Lo que tenías justo antes también se guarda como copia, así que se puede deshacer.
+14. **✂ Cortar en trozos**: pon el cabezal donde quieras partir y pulsa *✂ C · Cortar aquí*. El fragmento queda en dos; acepta (A) o descarta (X) cada trozo. Para quitar un trozo del medio: corta al principio y al final de ese trozo y descártalo.
+15. **↶ Deshacer / ↷ Rehacer**: flechas de arriba, o Z / Ctrl+Z y Mayús+Z / Ctrl+Y.
+16. **Se guarda solo**: todo lo que haces se guarda en el proyecto al momento (arriba pone «✓ Guardado»). No hay botón de guardar. Al volver a abrir la partida sigues en el mismo fragmento y con los mismos filtros.
+17. **Copias de seguridad**: cada 5 minutos de edición se hace una copia (las 20 últimas). Clic en «✓ Guardado» → *Volver a esta*. Lo que tenías justo antes también se guarda como copia, así que se puede deshacer.
 
 ## 3. Teclas
 

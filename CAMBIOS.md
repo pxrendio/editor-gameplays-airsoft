@@ -1,5 +1,9 @@
 # Cambios
 
+## v1.8 · 15-dic-2026
+- ↶ ↷ **Deshacer y rehacer** con flechas arriba (o Z / Ctrl+Z y Mayús+Z / Ctrl+Y). Ahora deshace todo: aceptar/descartar, recortes, cortes, marcas, caras pixeladas, color y hit marker (hasta 100 pasos).
+- ✂ **Botón «Cortar aquí»** (o tecla C): parte el fragmento en dos donde está el cabezal; cada trozo se acepta, descarta y exporta por separado.
+
 ## v1.7 · 15-dic-2026
 - 🎯 **Hit marker** en cada kill (K): una X que aparece un instante en el centro de la imagen, como en los videojuegos. 6 colores o **tu propia imagen** (PNG), en 3 tamaños. Se activa en *Exportar → Extras* y se ve también al revisar. En vertical «mira arriba + cuerpo abajo» sale en el centro de la mira.
 - 🟣 **Pixelar caras** de otros jugadores: botón *🟣 Caras* → *Nueva cara* → pincha en la cara y mantén el ratón encima mientras el vídeo va a cámara lenta (¼, ½ o normal). Para corregir: pausa y arrastra el óvalo a su sitio. Rueda del ratón = tamaño; *Supr* = quitar. Cada cara va con su cámara y sale pixelada en todos los vídeos exportados.
