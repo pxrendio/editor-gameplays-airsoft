@@ -1673,6 +1673,100 @@ def tramos_contador(p, m):
     return [x for x in salida if x[2] > 0 and x[1] > x[0]]
 
 
+# ----------------------------------------------------------------- pixelar caras
+# p['pixelados'] = [{id, cam, r, pts: [[t_global, x, y], ...]}]; x, y = centro del ovalo
+# relativo al fotograma ORIGINAL de esa camara (0-1); r = semiancho relativo al ancho.
+PIX_ALTO = 1.3       # el ovalo es un 30 % mas alto que ancho (una cabeza)
+PIX_BLOQUES = 12     # cuadros de pixelado a lo ancho del ovalo
+
+
+def _simplificar(pts, tol=0.004, maxn=60):
+    """Quita puntos que casi caen en la recta de sus vecinos (Ramer-Douglas-Peucker)."""
+    if len(pts) <= 2:
+        return pts
+    def rdp(a, b):
+        t0, x0, y0 = pts[a]
+        t1, x1, y1 = pts[b]
+        peor, k = -1, None
+        for i in range(a + 1, b):
+            t, x, y = pts[i]
+            u = (t - t0) / (t1 - t0) if t1 > t0 else 0
+            e = max(abs(x - (x0 + (x1 - x0) * u)), abs(y - (y0 + (y1 - y0) * u)))
+            if e > peor:
+                peor, k = e, i
+        if peor > tol:
+            return rdp(a, k)[:-1] + rdp(k, b)
+        return [a, b]
+    idx = rdp(0, len(pts) - 1)
+    res = [pts[i] for i in idx]
+    if len(res) > maxn:    # demasiados: muestreo uniforme
+        paso = (len(res) - 1) / (maxn - 1)
+        res = [res[int(round(i * paso))] for i in range(maxn)]
+    return res
+
+
+def _expr_lineal(pts, k):
+    """Expresion ffmpeg de la coordenada k (1=x, 2=y) interpolada linealmente en t."""
+    if len(pts) == 1:
+        return '%.5f' % pts[0][k]
+    e = '%.5f' % pts[-1][k]
+    for i in range(len(pts) - 2, -1, -1):
+        t0, t1 = pts[i][0], pts[i + 1][0]
+        v0, v1 = pts[i][k], pts[i + 1][k]
+        if t1 - t0 < 1e-4:
+            continue
+        e = 'if(lt(t,%.4f),%.5f+(%.5f)*(t-%.4f),%s)' % (t1, v0, (v1 - v0) / (t1 - t0), t0, e)
+    return 'if(lt(t,%.4f),%.5f,%s)' % (pts[0][0], pts[0][k], e)
+
+
+def pixelados_en(p, cam, a, b):
+    """Ovalos de esa camara visibles entre a y b (tiempo global), con tiempos locales al tramo."""
+    res = []
+    for px in p.get('pixelados', []) or []:
+        pts = sorted(px.get('pts') or [])
+        if px.get('cam') != cam or not pts:
+            continue
+        t0, t1 = pts[0][0], pts[-1][0] + 0.1
+        if t1 < a or t0 > b:
+            continue
+        loc = [(t - a, x, y) for t, x, y in pts]
+        res.append({'r': float(px.get('r', 0.06)), 'pts': _simplificar(loc), 'ini': t0 - a, 'fin': t1 - a})
+    return res
+
+
+def filtro_pixelado(etiqueta, ovalos, k, filtros, src_w, src_h):
+    """Anade a filtros el pixelado de los ovalos sobre [etiqueta] (fotograma original de
+    src_w x src_h); devuelve la etiqueta nueva."""
+    src_w, src_h = src_w or 1920, src_h or 1080
+    ultimo = etiqueta
+    for j, o in enumerate(ovalos):
+        ex, ey = _expr_lineal(o['pts'], 1), _expr_lineal(o['pts'], 2)
+        cw = max(8, min(src_w, int(round(2 * o['r'] * src_w / 2)) * 2))
+        ch = max(8, min(src_h, int(round(cw * PIX_ALTO / 2)) * 2))
+        bx = PIX_BLOQUES
+        by = max(2, int(round(bx * ch / cw)))
+        cx = 'clip(iw*(%s)-%d,0,iw-%d)' % (ex, cw // 2, cw)
+        cy = 'clip(ih*(%s)-%d,0,ih-%d)' % (ey, ch // 2, ch)
+        a, b, c = 'px%s_%d_a' % (k, j), 'px%s_%d_b' % (k, j), 'px%s_%d' % (k, j)
+        filtros.append('[%s]split[%s][%s]' % (ultimo, a, b))
+        filtros.append("[%s]crop=w=%d:h=%d:x='%s':y='%s',scale=%d:%d:flags=area,scale=%d:%d:flags=neighbor,format=rgba,"
+                       "geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*lte(pow(2*X/W-1,2)+pow(2*Y/H-1,2),1)'[%s_p]"
+                       % (b, cw, ch, cx, cy, bx, by, cw, ch, c))
+        filtros.append("[%s][%s_p]overlay=x='%s':y='%s':enable='between(t,%.3f,%.3f)'[%s]"
+                       % (a, c, cx.replace('iw', 'main_w').replace('ih', 'main_h'),
+                          cy.replace('iw', 'main_w').replace('ih', 'main_h'), max(0, o['ini']), o['fin'], c))
+        ultimo = c
+    return ultimo
+
+
+# ----------------------------------------------------------------- hit marker
+def ruta_hitmarker(p):
+    return os.path.join(dir_proyecto(p['nombre']), 'marca', 'hitmarker.png')
+
+
+HM_DUR = 0.35
+
+
 def comando_momento(p, m, formato, salida, fps, estilo_v='apilado', extra=None):
     extra = extra or {}
     cfg = config()
@@ -1693,6 +1787,15 @@ def comando_momento(p, m, formato, salida, fps, estilo_v='apilado', extra=None):
         entradas.extend(['-ss', '%.3f' % max(0, ft), '-t', '%.3f' % (dur + 0.1), '-i', ruta_real(arch['ruta'])])
         return _contar()
 
+    def fuente(tr, cid, d, k):
+        """Entrada de video de esa camara para el tramo, con las caras ya pixeladas."""
+        arch, ft = tr['fuentes'][cid]
+        i = entrada(arch, ft, d)
+        ovalos = pixelados_en(p, cid, tr['a'], tr['b'])
+        if not ovalos:
+            return '%d:v' % i
+        return filtro_pixelado('%d:v' % i, ovalos, '%d%s' % (k, cid), filtros, arch.get('w'), arch.get('h'))
+
     for k, tr in enumerate(tramos):
         d = tr['b'] - tr['a']
         post = 'fps=%d,format=yuv420p,trim=duration=%.3f,setpts=PTS-STARTPTS' % (fps, d)
@@ -1701,20 +1804,20 @@ def comando_momento(p, m, formato, salida, fps, estilo_v='apilado', extra=None):
             entradas.extend(['-f', 'lavfi', '-t', '%.3f' % d, '-i', 'color=c=black:s=%dx%d:r=%d' % (W, H, fps)])
             filtros.append('[%d:v]%s[v%d]' % (_contar(), post, k))
         elif formato == 'h' or estilo_v == 'recorte':
-            i = entrada(*tr['fuentes'][cam], d)
-            filtros.append('[%d:v]%s,%s[v%d]' % (i, _cover(W, H), post, k))
+            i = fuente(tr, cam, d, k)
+            filtros.append('[%s]%s,%s[v%d]' % (i, _cover(W, H), post, k))
         elif estilo_v == 'apilado' and tipos.get(cam) == 'mira' and base in tr['fuentes'] and base != cam:
-            ir = entrada(*tr['fuentes'][cam], d)
-            ig = entrada(*tr['fuentes'][base], d)
-            filtros.append('[%d:v]%s,%s[r%d]' % (ir, _cover(W, H_mira), post, k))
-            filtros.append('[%d:v]%s,%s[g%d]' % (ig, _cover(W, H - H_mira), post, k))
+            ir = fuente(tr, cam, d, k)
+            ig = fuente(tr, base, d, k)
+            filtros.append('[%s]%s,%s[r%d]' % (ir, _cover(W, H_mira), post, k))
+            filtros.append('[%s]%s,%s[g%d]' % (ig, _cover(W, H - H_mira), post, k))
             filtros.append('[r%d][g%d]vstack=inputs=2[v%d]' % (k, k, k))
         elif estilo_v == 'apilado':
-            i = entrada(*tr['fuentes'][cam], d)
-            filtros.append('[%d:v]%s,%s[v%d]' % (i, _cover(W, H), post, k))
+            i = fuente(tr, cam, d, k)
+            filtros.append('[%s]%s,%s[v%d]' % (i, _cover(W, H), post, k))
         else:   # desenfoque
-            i = entrada(*tr['fuentes'][cam], d)
-            filtros.append('[%d:v]%s[in%d]' % (i, post, k))
+            i = fuente(tr, cam, d, k)
+            filtros.append('[%s]%s[in%d]' % (i, post, k))
             filtros.append(_desenfoque(W, H, 'in%d' % k, 'v%d' % k, k))
         etiquetas_v.append('[v%d]' % k)
     color = filtro_color(p)
@@ -1748,6 +1851,20 @@ def comando_momento(p, m, formato, salida, fps, estilo_v='apilado', extra=None):
                            "x=w-text_w-%d:y=%d:enable='between(t,%.3f,%.3f)'[kc%d]"
                            % (ultimo, _texto_ff(fuente), n, fs, caja, mx + caja, yc + caja, a, b, k))
             ultimo = 'kc%d' % k
+    # hit marker: aparece un instante en cada kill (K)
+    rh = ruta_hitmarker(p)
+    kills_m = [float(x['t']) - m['ini'] for x in p.get('marcas', []) if x.get('tipo') == 'kill' and m['ini'] <= float(x['t']) < m['fin']]
+    if marca.get('hm') and kills_m and os.path.exists(rh):
+        lado = int(min(W, H) * float(marca.get('hm_tam', 0.09)) / 2) * 2
+        cy = H // 2
+        if formato == 'v' and estilo_v == 'apilado' and any(c.get('tipo') == 'mira' for c in camaras(p, True)) and len(camaras(p, True)) > 1:
+            cy = H_mira // 2   # en la mitad de la mira
+        entradas.extend(['-loop', '1', '-t', '%.3f' % (D + 0.2), '-i', rh])
+        i = _contar()
+        en = '+'.join('between(t,%.3f,%.3f)' % (t, t + HM_DUR) for t in kills_m)
+        filtros.append('[%d:v]scale=%d:%d,format=rgba[hmi]' % (i, lado, lado))
+        filtros.append("[%s][hmi]overlay=%d:%d:shortest=1:enable='%s'[vhm]" % (ultimo, (W - lado) // 2, cy - lado // 2, en))
+        ultimo = 'vhm'
     filtros.append('[%s]null[vfin]' % ultimo)
 
     # audio: de la camara principal (continuo); si no grabo, de otra; si ninguna, silencio

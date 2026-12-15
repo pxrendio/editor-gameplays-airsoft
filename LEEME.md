@@ -37,8 +37,10 @@ Funciona igual en el PC de casa que en el portátil aunque el disco cambie de le
     - 💬 **Subtítulos automáticos** en los verticales: la primera vez pulsa *Preparar subtítulos* (descarga ~500 MB, necesita internet esa vez). Tardan un poco más en exportar.
     - ⚡ **Tarjeta gráfica**: exporta mucho más rápido si tu PC tiene una NVIDIA, Intel o AMD compatible. Si no hay, la casilla sale apagada; si falla, sigue sola con el procesador.
 
-12. **Se guarda solo**: todo lo que haces se guarda en el proyecto al momento (arriba pone «✓ Guardado»). No hay botón de guardar. Al volver a abrir la partida sigues en el mismo fragmento y con los mismos filtros.
-13. **Copias de seguridad**: cada 5 minutos de edición se hace una copia (las 20 últimas). Clic en «✓ Guardado» → *Volver a esta*. Lo que tenías justo antes también se guarda como copia, así que se puede deshacer.
+12. **🟣 Pixelar caras**: botón *🟣 Caras* (abajo, junto a K F E) → *● Nueva cara* → pincha en la cara y **mantén el ratón encima mientras se mueve**; el vídeo va a ¼ de velocidad para que te dé tiempo. Al soltar, el óvalo termina ahí. Para corregir un trozo: pausa, pincha en el óvalo y arrástralo a su sitio (o vuelve a darle al play y arrastra encima para regrabar ese trozo). Rueda del ratón = tamaño, *Supr* = quitar. Cada óvalo va pegado a su cámara: si el montaje cambia a otra cámara, no sale.
+13. **🎯 Hit marker**: en *Exportar → Extras*, elige color (o *Tu imagen…*, mejor PNG con fondo transparente) y tamaño. Sale en cada kill que marcaste con K.
+14. **Se guarda solo**: todo lo que haces se guarda en el proyecto al momento (arriba pone «✓ Guardado»). No hay botón de guardar. Al volver a abrir la partida sigues en el mismo fragmento y con los mismos filtros.
+15. **Copias de seguridad**: cada 5 minutos de edición se hace una copia (las 20 últimas). Clic en «✓ Guardado» → *Volver a esta*. Lo que tenías justo antes también se guarda como copia, así que se puede deshacer.
 
 ## 3. Teclas
 

@@ -84,6 +84,8 @@
         <audio id="aud-narr" preload="auto"></audio>
         <img id="marca-prev" alt="" hidden>
         <div id="contador-prev" hidden></div>
+        <img id="hm-prev" alt="" hidden>
+        <canvas id="pix-capa"></canvas>
         <div id="sin-video">Sin vídeo en este instante</div>
         <div id="vineta"></div>
         <div id="aviso-fin" hidden>Fin del momento · <b>A</b> aceptar · <b>X</b> descartar · <b>Enter</b> repetir</div>
@@ -108,9 +110,19 @@
         <button data-marca="kill" title="K: marcar kill aquí">💀 K</button>
         <button data-marca="risa" title="F: marcar momento divertido aquí">😂 F</button>
         <button data-marca="epico" title="E: marcar momento épico aquí">⭐ E</button>
+        <span class="sep"></span>
+        <button id="btn-pix" title="Pixelar caras de otros jugadores">🟣 Caras</button>
         <span class="hueco"></span>
         <label class="mini">Vol <input id="vol" type="range" min="0" max="1" step="0.05" value="1"></label>
         <label class="mini"><input id="auto-siguiente" type="checkbox" checked> seguir al siguiente</label>
+      </div>
+
+      <div id="pix-barra" hidden>
+        <button id="pix-nueva" class="principal" title="Luego pincha en la cara y mantén el ratón encima mientras se mueve">● Nueva cara</button>
+        <label class="mini">Grabar a <select id="pix-vel"><option value="0.25" selected>¼ de velocidad</option><option value="0.5">½ velocidad</option><option value="1">velocidad normal</option></select></label>
+        <label class="mini">Tamaño <input type="range" id="pix-tam" min="0.02" max="0.2" step="0.005" value="0.06"></label>
+        <button id="pix-borrar" title="Supr">🗑 Quitar cara</button>
+        <span class="nota" id="pix-ayuda">Pulsa «Nueva cara», pincha en la cara y mantén el ratón encima mientras el vídeo va lento. Para corregir: pausa, arrastra el óvalo a su sitio y ya está. Rueda del ratón = tamaño.</span>
       </div>
 
       <div id="detalle">

@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nucleo  # noqa: E402
 
 WEB = os.path.join(nucleo.APP_DIR, 'web')
-VERSION = '1.6'
+VERSION = '1.7'
 URL_VERSION = 'https://raw.githubusercontent.com/pxrendio/editor-gameplays-airsoft/main/motor/app/server.py'
 CANDADO_GUARDAR = threading.Lock()   # dos guardados a la vez no se pisan
 _VERSION_NUEVA = {}
@@ -225,7 +225,7 @@ class Manejador(BaseHTTPRequestHandler):
                 return self._archivo(nucleo.fuente_revision(p, a), 'video/mp4')
             if ruta.startswith('/marca/'):
                 _, _, nombre, f = ruta.split('/', 3)
-                if f not in ('logo.png', 'superpuesto_h.png', 'superpuesto_v.png'):
+                if f not in ('logo.png', 'superpuesto_h.png', 'superpuesto_v.png', 'hitmarker.png'):
                     return self._error('no', 404)
                 return self._archivo(os.path.join(nucleo.dir_proyecto(nombre), 'marca', f), 'image/png')
             if ruta.startswith('/narr/'):
@@ -289,7 +289,7 @@ class Manejador(BaseHTTPRequestHandler):
             if ruta == '/api/marca_archivo':
                 # imagenes de la marca: logo original y superpuestos ya compuestos (h / v)
                 que = q['que']
-                if que not in ('logo', 'superpuesto_h', 'superpuesto_v'):
+                if que not in ('logo', 'superpuesto_h', 'superpuesto_v', 'hitmarker'):
                     return self._error('archivo no permitido')
                 d = os.path.join(nucleo.dir_proyecto(q['p']), 'marca')
                 os.makedirs(d, exist_ok=True)
@@ -347,6 +347,8 @@ class Manejador(BaseHTTPRequestHandler):
                         p['ajustes'].update(datos['ajustes'])
                     if 'marcas' in datos:
                         p['marcas'] = datos['marcas']
+                    if 'pixelados' in datos and isinstance(datos['pixelados'], list):
+                        p['pixelados'] = datos['pixelados']
                     if 'marca' in datos:
                         p['marca'].update(datos['marca'])
                     if 'camaras' in datos:   # activar/desactivar, renombrar, cambiar tipo

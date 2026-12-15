@@ -35,6 +35,10 @@ Notas técnicas para quien modifique el editor (Saul o Claude). Mantener este ar
 - `listar_proyectos` marca `danado` y `recuperable`; `fuentes_recuperacion` (el .tmp legible y `copias/`), `recuperar_proyecto` (guarda el roto como `proyecto_danado_*.json`), `borrar_proyecto` (rmtree dentro de `proyectos/`). Endpoints `/api/borrar_proyecto` y `/api/recuperar_proyecto` (rechazados si hay un trabajo con ese proyecto).
 - `escribir_json` hace fsync antes del replace.
 
+## Hit marker y pixelar caras (v1.7)
+- Hit marker: el navegador dibuja `marca/hitmarker.png` (256 px; X clásica del color o la imagen del usuario) y lo sube por `/api/marca_archivo?que=hitmarker`. `marca.hm`, `hm_color`, `hm_img`, `hm_tam` (fracción del lado corto). En `comando_momento` va después del contador: overlay centrado con `enable` = suma de `between(t, kill, kill+0.35)`; en vertical apilado, centrado en la mira.
+- `p['pixelados']`: [{id, cam, r, pts: [[t_global, x, y]]}], x/y relativos al fotograma original de su cámara, r = semiancho / ancho; el óvalo es 1,3 veces más alto. En el render se aplica a cada entrada de esa cámara ANTES de escalar (`fuente()` → `filtro_pixelado`): split → crop con x/y en función de t (interpolación lineal en expresión ffmpeg, puntos simplificados con RDP) → scale a 12 cuadros → scale neighbor → geq alfa elíptico → overlay con el mismo x/y. En el navegador se previsualiza igual con un canvas (`dibujarPix`). Grabación: `VEL` baja la velocidad de reproducción; `ponPunto` sustituye los puntos viejos del tramo regrabado.
+
 ## Modelo de datos (`proyectos/<p>/proyecto.json`)
 - Tiempo **global** en segundos desde el inicio de la sesión. Archivo: `global = t0 + t_local * (1 + deriva)`.
 - `camaras[]`: id (`c1`…`c4`; proyectos antiguos `gopro`/`runcam`), nombre, tipo (`cuerpo`/`mira`/`otra`), carpeta, activa, sync (`auto`/`hora`).
@@ -42,6 +46,7 @@ Notas técnicas para quien modifique el editor (Saul o Claude). Mantener este ar
 - `momentos[]`: id, ini, fin, tipo (`disparos`/`voz`/`manual`/`tranquilo`), intensidad (`alta`/`media`/`baja`), estado (`pendiente`/`si`/`no`), camaras[] (`{t, cam}` = desde t se ve esa cámara), disparos[], nota, narracion (wav), narr_off.
 - `ajustes.extras`: últimas opciones de Exportar.
 - `vista`: dónde se quedó la edición (ver arriba).
+- `pixelados`: caras pixeladas (ver arriba).
 - `marca`: contador, activa, nombre, color, tam, x, y, sombra, logo, logo_tam, logo_x, logo_y, logo_opacidad (posiciones relativas 0–1; tamaños relativos al lado corto).
 - Se escribe de forma atómica (`.tmp` + replace) para no corromperlo si se desenchufa el disco.
 

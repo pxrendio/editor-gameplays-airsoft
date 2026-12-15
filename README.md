@@ -17,7 +17,8 @@
 - 🎨 **Color con un clic:** Vivo, Táctico, Cine, Cálido, Frío, Blanco y negro, Visión nocturna…
 - 📱 **Exporta para YouTube (horizontal) y clips cortos para TikTok, Reels y Shorts (vertical)**: mira arriba + cuerpo abajo, fondo desenfocado o recorte.
 - 🏷️ **Tu nombre de operador y tu logo** encima del vídeo: los arrastras donde quieras.
-- 💀 **Contador de kills** en pantalla y 🐢 **cámara lenta** en cada kill.
+- 💀 **Contador de kills**, 🎯 **hit marker** (tu color o tu imagen) y 🐢 **cámara lenta** en cada kill.
+- 🟣 **Pixela las caras** de otros jugadores: arrastras un óvalo sobre la cara mientras el vídeo va lento.
 - 🎵 Música de fondo, 🎬 intro y final, 🖼 miniatura automática y 💬 subtítulos automáticos para los verticales.
 - ⚡ Exporta con la tarjeta gráfica si tienes (opcional).
 - 💾 **Se guarda solo mientras editas**, con copias de seguridad automáticas, y al volver sigues donde lo dejaste.

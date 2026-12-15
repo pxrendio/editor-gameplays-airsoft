@@ -192,6 +192,7 @@ async function abrirProyecto(nombre) {
   montarCamaras();
   pintarLista(); pintarMarcas(); redimensionar(); aplicarColor(); actualizarMarcaPrev();
   PEND.clear(); estadoGuardado('ok');
+  P.pixelados = P.pixelados || []; pixSel = null; activarPix(false);
   if (!restaurarVista()) {
     const prim = P.momentos.findIndex(m => m.estado === 'pendiente');
     seleccionar(prim >= 0 ? prim : 0, false);
@@ -234,7 +235,8 @@ function cuerpoGuardado(claves) {
     if (k === 'momentos') d.momentos = P.momentos;
     else if (k === 'marcas') d.marcas = P.marcas || [];
     else if (k === 'ajustes') d.ajustes = P.ajustes;
-    else if (k === 'marca') d.marca = { contador: P.marca.contador };
+    else if (k === 'marca') d.marca = { contador: P.marca.contador, hm: !!P.marca.hm, hm_color: P.marca.hm_color || '#ffffff', hm_img: !!P.marca.hm_img, hm_tam: +P.marca.hm_tam || 0.09 };
+    else if (k === 'pixelados') d.pixelados = P.pixelados || [];
     else if (k === 'vista') d.vista = P.vista || {};
   }
   return d;
@@ -463,10 +465,10 @@ function sincVideo(cam) {
     return;
   }
   if (v.paused && ft < a.dur - 0.05) v.play().catch(() => { });
-  if (v === maestro()) { v.playbackRate = 1; return; }
-  if (Math.abs(dif) > 0.3 && !v.seeking) { v.currentTime = ft + 0.04; v.playbackRate = 1; }
-  else if (Math.abs(dif) > 0.035) v.playbackRate = dif > 0 ? 0.94 : 1.06;
-  else v.playbackRate = 1;
+  if (v === maestro()) { v.playbackRate = VEL; return; }
+  if (Math.abs(dif) > 0.3 && !v.seeking) { v.currentTime = ft + 0.04; v.playbackRate = VEL; }
+  else if (Math.abs(dif) > 0.035) v.playbackRate = VEL * (dif > 0 ? 0.94 : 1.06);
+  else v.playbackRate = VEL;
 }
 
 function sincNarr(forzar) {
@@ -495,7 +497,7 @@ function bucle(ahora) {
   const dt = Math.min(0.25, (ahora - ultimoFrame) / 1000); ultimoFrame = ahora;
   if (reproduciendo) {
     const mv = maestro();
-    if (mv) T = aGlobal(mv._arch, mv.currentTime); else T += dt;
+    if (mv) T = aGlobal(mv._arch, mv.currentTime); else T += dt * VEL;
     const m = P.momentos[actual];
     if (modoMontaje) {
       if (m && T >= m.fin) {
@@ -512,7 +514,7 @@ function bucle(ahora) {
   for (const c of CAMS) sincVideo(c);
   sincNarr(false); audioVolumen();
   colocarVideos(camaraPrograma(T));
-  actualizarMarcaPrev();
+  actualizarMarcaPrev(); actualizarHM(); dibujarPix();
   $('#reloj').textContent = fmt(T);
   dibujarLinea(); dibujarBarra();
 }
@@ -857,6 +859,7 @@ document.addEventListener('keydown', e => {
   const k = e.key.toLowerCase(), sh = e.shiftKey;
   const usado = () => e.preventDefault();
   switch (k) {
+    case 'delete': case 'backspace': if (modoPix && pixSel) { usado(); $('#pix-borrar').click(); } break;
     case ' ': usado(); play(!reproduciendo); break;
     case 'enter': usado(); seleccionar(actual, true); break;
     case 'a': usado(); marcar('si'); break;
@@ -940,9 +943,10 @@ function dialogoExportar() {
     if (op.recop_tipos.length && !recop_formatos.length) return toast('Elige horizontal o vertical para el recopilatorio');
     if ($('#ex-subs') && $('#ex-subs').checked && !EXTRAS.subtitulos) return toast('Primero pulsa «Preparar subtítulos»');
     Object.assign(op, leerExtras());
+    if (P.marca.hm && !P.marca.hm_img) { try { await subirHM(); } catch (e) { } }
     localStorage.setItem('estilo_v', op.estilo_v);
     try {
-      await api('/api/guardar?p=' + encodeURIComponent(P.nombre), { momentos: P.momentos, marcas: P.marcas, marca: { contador: P.marca.contador }, ajustes: { extras: P.ajustes.extras } });
+      await api('/api/guardar?p=' + encodeURIComponent(P.nombre), { momentos: P.momentos, marcas: P.marcas, marca: cuerpoGuardado(['marca']).marca, pixelados: P.pixelados || [], ajustes: { extras: P.ajustes.extras } });
       await api('/api/exportar?p=' + encodeURIComponent(P.nombre), op);
       esperarTrabajo(res => {
         modal(`<h2>✔ Exportado</h2><ul>${(res || []).map(f => f.startsWith('⚠') ? `<li class="medio">${esc(f)}</li>` : `<li><code>${esc(f)}</code></li>`).join('')}</ul>
@@ -964,6 +968,11 @@ async function pintarExtras() {
   const sel = (v, w) => String(v) === String(w) ? 'selected' : '';
   cont.innerHTML = `<h3>Extras</h3>
     <label class="mini"><input type="checkbox" id="ex-contador" ${P.marca.contador !== false ? 'checked' : ''}> 💀 Contador de kills arriba a la derecha <span class="nota">(${nk} kills marcadas)</span></label>
+    <div class="fila"><label class="mini"><input type="checkbox" id="ex-hm" ${P.marca.hm ? 'checked' : ''}> 🎯 Hit marker en cada kill</label>
+      <span class="hm-colores">${HM_COLORES.map(c => `<button class="hm-col ${!P.marca.hm_img && (P.marca.hm_color || '#ffffff') === c ? 'activo' : ''}" data-hmcol="${c}" style="background:${c}" title="${c}"></button>`).join('')}</span>
+      <button id="ex-hm-img">Tu imagen…</button><input type="file" id="ex-hm-file" accept="image/png,image/*" hidden>
+      <select id="ex-hm-tam"><option value="0.06" ${sel(P.marca.hm_tam, 0.06)}>pequeño</option><option value="0.09" ${sel(P.marca.hm_tam || 0.09, 0.09)}>mediano</option><option value="0.13" ${sel(P.marca.hm_tam, 0.13)}>grande</option></select>
+      <img id="hm-muestra" alt=""></div>
     <div class="fila"><label class="mini"><input type="checkbox" id="ex-lenta" ${x.lenta ? 'checked' : ''}> 🐢 Cámara lenta en cada kill</label>
       <select id="ex-lentaf"><option value="0.5" ${sel(x.lenta_factor, 0.5)}>a mitad de velocidad</option><option value="0.33" ${sel(x.lenta_factor, 0.33)}>3 veces más lento</option><option value="0.25" ${sel(x.lenta_factor, 0.25)}>4 veces más lento</option></select></div>
     <div class="fila"><label class="mini"><input type="checkbox" id="ex-mus" ${x.mus_on && EXTRAS.musica.length ? 'checked' : ''}> 🎵 Música de fondo</label>
@@ -980,6 +989,7 @@ async function pintarExtras() {
     <p class="nota">La cámara lenta no se aplica a los momentos con narración (la voz no puede ir lenta). La música va baja, por debajo del juego y de tu voz; usa música libre de derechos. Las canciones se guardan en la carpeta <code>EditorGameplay\\musica</code>.</p>`;
   cont.querySelectorAll('input:not([type=checkbox]):not([type=range]):not([type=file])').forEach(i => i.onkeydown = e => e.stopPropagation());
   cont.onchange = cont.oninput = e => { if (e.target.type === 'file') return; leerExtras(); marcarCambio('ajustes', 'marca'); };
+  montarHM();
   $('#ex-subir-mus').onclick = () => $('#ex-musfile').click();
   $('#ex-musfile').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
@@ -999,6 +1009,7 @@ async function pintarExtras() {
 }
 function leerExtras() {
   const v = id => $(id) ? $(id).value : '', c = id => !!($(id) && $(id).checked);
+  if ($('#ex-hm')) { P.marca.hm = c('#ex-hm'); P.marca.hm_tam = +v('#ex-hm-tam') || 0.09; }
   if ($('#ex-contador')) P.marca.contador = c('#ex-contador');
   const x = { lenta: c('#ex-lenta'), lenta_factor: +v('#ex-lentaf') || 0.5, mus_on: c('#ex-mus'), musica: v('#ex-musica'), musica_vol: +v('#ex-musvol') || 0.15,
     intro: c('#ex-intro'), intro_texto: v('#ex-intro-t'), outro: c('#ex-outro'), outro_texto: v('#ex-outro-t'), outro_sub: v('#ex-outro-s'),
@@ -1296,6 +1307,187 @@ function actualizarMarcaPrev(forzar) {
 }
 window.addEventListener('resize', () => actualizarMarcaPrev(true));
 $('#btn-marca').onclick = dialogoMarca;
+
+// ---------------------------------------------------------------- hit marker
+const HM_COLORES = ['#ffffff', '#ff3b3b', '#ffd400', '#39ff6a', '#2de2ff', '#ff4fd8'];
+let hmVer = Date.now(), hmImg = null;
+function dibujarHMClasico(c, color) {
+  const x = c.getContext('2d'), s = c.width;
+  x.clearRect(0, 0, s, s); x.lineCap = 'round';
+  for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    x.beginPath(); x.moveTo(s / 2 + dx * s * 0.17, s / 2 + dy * s * 0.17); x.lineTo(s / 2 + dx * s * 0.42, s / 2 + dy * s * 0.42);
+    x.strokeStyle = 'rgba(0,0,0,.7)'; x.lineWidth = s * 0.11; x.stroke();
+    x.strokeStyle = color; x.lineWidth = s * 0.065; x.stroke();
+  }
+}
+async function subirHM() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  if (P.marca.hm_img && hmImg) {
+    const k = Math.min(256 / hmImg.width, 256 / hmImg.height), w = hmImg.width * k, h = hmImg.height * k;
+    c.getContext('2d').drawImage(hmImg, (256 - w) / 2, (256 - h) / 2, w, h);
+  } else dibujarHMClasico(c, P.marca.hm_color || '#ffffff');
+  await subirPng('hitmarker', c);
+  hmVer = Date.now(); const m = $('#hm-muestra'); if (m) m.src = `/marca/${pnom()}/hitmarker.png?v=${hmVer}`;
+}
+function montarHM() {
+  const muestra = $('#hm-muestra'); if (!muestra) return;
+  muestra.src = `/marca/${pnom()}/hitmarker.png?v=${hmVer}`;
+  muestra.onerror = () => { muestra.removeAttribute('src'); };
+  const cambiar = async () => { marcarCambio('marca'); try { await subirHM(); } catch (e) { toast('No se pudo guardar el hit marker: ' + e.message); } };
+  $$('[data-hmcol]').forEach(b => b.onclick = () => {
+    P.marca.hm_color = b.dataset.hmcol; P.marca.hm_img = false; P.marca.hm = true; $('#ex-hm').checked = true;
+    $$('[data-hmcol]').forEach(x => x.classList.toggle('activo', x === b)); cambiar();
+  });
+  $('#ex-hm').onchange = () => { P.marca.hm = $('#ex-hm').checked; if (P.marca.hm && !P.marca.hm_img) cambiar(); else marcarCambio('marca'); };
+  $('#ex-hm-tam').onchange = () => { P.marca.hm_tam = +$('#ex-hm-tam').value; marcarCambio('marca'); };
+  $('#ex-hm-img').onclick = () => $('#ex-hm-file').click();
+  $('#ex-hm-file').onchange = e => {
+    const f = e.target.files[0]; if (!f) return;
+    const im = new Image();
+    im.onload = () => { hmImg = im; P.marca.hm_img = true; P.marca.hm = true; $('#ex-hm').checked = true; $$('[data-hmcol]').forEach(x => x.classList.remove('activo')); cambiar(); URL.revokeObjectURL(im.src); };
+    im.onerror = () => toast('No puedo leer esa imagen');
+    im.src = URL.createObjectURL(f);
+  };
+}
+// vista previa: sale un instante en cada kill, en el centro de la cámara en programa
+function actualizarHM() {
+  const im = $('#hm-prev');
+  const k = P.marca && P.marca.hm && !ambas ? (P.marcas || []).find(x => x.tipo === 'kill' && T >= x.t && T - x.t < 0.35) : null;
+  if (!k) { if (!im.hidden) im.hidden = true; return; }
+  const cam = camaraPrograma(T); if (!vids[cam] || vids[cam]._sin) { im.hidden = true; return; }
+  const r = rectVideo(cam), lado = (+P.marca.hm_tam || 0.09) * Math.min(r.w, r.h);
+  const src = `/marca/${pnom()}/hitmarker.png?v=${hmVer}`;
+  if (im.getAttribute('src') !== src) im.src = src;
+  Object.assign(im.style, { left: r.x + r.w / 2 - lado / 2 + 'px', top: r.y + r.h / 2 - lado / 2 + 'px', width: lado + 'px', height: lado + 'px' });
+  im.hidden = false;
+}
+
+// ---------------------------------------------------------------- pixelar caras
+// Cada cara = un óvalo con su recorrido: pts = [[t global, x, y]] (x, y relativos al fotograma
+// de SU cámara). Se graba arrastrando con el vídeo a cámara lenta y se retoca moviéndolo en pausa.
+let modoPix = false, pixSel = null, pixArmado = false, pixArr = null, VEL = 1;
+const PIX_ALTO = 1.3, PIX_BLOQUES = 12;
+const pixTmp = document.createElement('canvas');
+function rectVideo(cam) {
+  const v = vids[cam], r = $('#visor').getBoundingClientRect(), vr = v.getBoundingClientRect();
+  const vw = v.videoWidth || 16, vh = v.videoHeight || 9, k = Math.min(vr.width / vw, vr.height / vh);
+  return { x: vr.left - r.left + (vr.width - vw * k) / 2, y: vr.top - r.top + (vr.height - vh * k) / 2, w: vw * k, h: vh * k, vw, vh };
+}
+function posPix(px, t) {
+  const pts = px.pts; if (!pts.length) return null;
+  if (t < pts[0][0] - 0.05 || t > pts[pts.length - 1][0] + 0.1) return null;
+  if (t <= pts[0][0]) return { x: pts[0][1], y: pts[0][2] };
+  for (let i = 1; i < pts.length; i++) if (t <= pts[i][0]) {
+    const [t0, x0, y0] = pts[i - 1], [t1, x1, y1] = pts[i], u = t1 > t0 ? (t - t0) / (t1 - t0) : 0;
+    return { x: x0 + (x1 - x0) * u, y: y0 + (y1 - y0) * u };
+  }
+  const l = pts[pts.length - 1]; return { x: l[1], y: l[2] };
+}
+function dibujarPix() {
+  const c = $('#pix-capa'), r = $('#visor').getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  if (c.width !== Math.round(r.width * dpr) || c.height !== Math.round(r.height * dpr)) { c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr); }
+  const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, r.width, r.height);
+  if (!P || !(P.pixelados || []).length) return;
+  for (const cam of CAMS) {
+    const v = vids[cam]; if (!v || v._sin || v.classList.contains('oculto') || v.readyState < 2) continue;
+    const rv = rectVideo(cam);
+    for (const px of P.pixelados) {
+      if (px.cam !== cam) continue;
+      const pos = posPix(px, T); if (!pos) continue;
+      const rw = px.r * rv.vw, rh = rw * PIX_ALTO, sx = pos.x * rv.vw - rw, sy = pos.y * rv.vh - rh;
+      const k = rv.w / rv.vw, cx = rv.x + pos.x * rv.w, cy = rv.y + pos.y * rv.h, ew = rw * k, eh = rh * k;
+      pixTmp.width = PIX_BLOQUES; pixTmp.height = Math.max(2, Math.round(PIX_BLOQUES * PIX_ALTO));
+      try { pixTmp.getContext('2d').drawImage(v, sx, sy, rw * 2, rh * 2, 0, 0, pixTmp.width, pixTmp.height); } catch (e) { continue; }
+      x.save(); x.beginPath(); x.ellipse(cx, cy, ew, eh, 0, 0, Math.PI * 2); x.clip();
+      x.imageSmoothingEnabled = false; x.drawImage(pixTmp, cx - ew, cy - eh, ew * 2, eh * 2); x.restore();
+      if (modoPix) {
+        x.beginPath(); x.ellipse(cx, cy, ew, eh, 0, 0, Math.PI * 2);
+        x.setLineDash(px === pixSel ? [] : [5, 4]); x.lineWidth = px === pixSel ? 3 : 1.5;
+        x.strokeStyle = px === pixSel ? (pixArr && reproduciendo ? '#e5544b' : '#ffd400') : 'rgba(255,255,255,.8)'; x.stroke(); x.setLineDash([]);
+      }
+    }
+  }
+}
+function activarPix(si) {
+  modoPix = si; $('#btn-pix').classList.toggle('activo', si); $('#pix-barra').hidden = !si;
+  $('#pix-capa').classList.toggle('activo', si);
+  if (!si) { pixArmado = false; $('#pix-nueva').classList.remove('armado'); pixArr = null; VEL = 1; }
+  redimensionar && setTimeout(redimensionar, 0);
+}
+function relPix(e, cam) {
+  const r = $('#visor').getBoundingClientRect(), rv = rectVideo(cam);
+  return { x: Math.max(0, Math.min(1, (e.clientX - r.left - rv.x) / rv.w)), y: Math.max(0, Math.min(1, (e.clientY - r.top - rv.y) / rv.h)), rv };
+}
+function ovaloEn(e, cam) {
+  const { x, y, rv } = relPix(e, cam);
+  let mejor = null, dmin = 1e9;
+  for (const px of P.pixelados) {
+    if (px.cam !== cam) continue;
+    const pos = posPix(px, T); if (!pos) continue;
+    const dx = (x - pos.x) * rv.vw / (px.r * rv.vw), dy = (y - pos.y) * rv.vh / (px.r * rv.vw * PIX_ALTO), d = dx * dx + dy * dy;
+    if (d <= 1.4 && d < dmin) { dmin = d; mejor = px; }
+  }
+  return mejor;
+}
+function ponPunto(px, t, x, y, desde) {
+  // grabando (desde = punto anterior): se sustituye lo que hubiera entre medias; en pausa, solo cerca de t
+  if (desde != null) px.pts = px.pts.filter(p => p[0] <= desde + 1e-6 || p[0] > t + 1e-6);   // grabando: sustituye lo de después del último punto
+  else px.pts = px.pts.filter(p => Math.abs(p[0] - t) > 0.12);
+  px.pts.push([Math.round(t * 1000) / 1000, Math.round(x * 10000) / 10000, Math.round(y * 10000) / 10000]);
+  px.pts.sort((p, q) => p[0] - q[0]);
+}
+$('#btn-pix').onclick = () => {
+  if (!modoPix && ambas) { ambas = false; $('#btn-ambas').classList.remove('activo'); layoutClave = ''; }
+  activarPix(!modoPix);
+  if (modoPix) toast('🟣 Pixelar caras: pulsa «Nueva cara» y pincha en la cara', 3000);
+};
+$('#pix-nueva').onclick = () => { pixArmado = !pixArmado; $('#pix-nueva').classList.toggle('armado', pixArmado); if (pixArmado) { play(false); toast('Pincha en la cara y mantén el ratón encima', 2500); } };
+$('#pix-tam').oninput = e => { if (pixSel) { pixSel.r = +e.target.value; marcarCambio('pixelados'); } };
+$('#pix-borrar').onclick = () => {
+  if (!pixSel) return toast('Pincha primero en el óvalo que quieres quitar');
+  P.pixelados = P.pixelados.filter(x => x !== pixSel); pixSel = null; marcarCambio('pixelados'); toast('Cara quitada', 1200);
+};
+$('#pix-capa').addEventListener('pointerdown', e => {
+  if (!modoPix || !P) return;
+  e.preventDefault();
+  if (ambas) return toast('Quita «B · Todas» para pixelar');
+  const cam = camaraPrograma(T); if (!vids[cam] || vids[cam]._sin) return toast('No hay vídeo en este instante');
+  const { x, y } = relPix(e, cam);
+  $('#pix-capa').setPointerCapture(e.pointerId);
+  if (pixArmado) {
+    pixArmado = false; $('#pix-nueva').classList.remove('armado');
+    pixSel = { id: 'c' + Date.now().toString(36), cam, r: +$('#pix-tam').value, pts: [] };
+    P.pixelados.push(pixSel);
+    ponPunto(pixSel, T, x, y);
+    pixArr = { px: pixSel, t0: T, graba: true, ultimo: T };
+    VEL = +$('#pix-vel').value; play(true);
+    return;
+  }
+  const o = ovaloEn(e, cam);
+  pixSel = o;
+  if (o) { $('#pix-tam').value = o.r; pixArr = { px: o, t0: T, graba: reproduciendo, ultimo: T }; }
+});
+$('#pix-capa').addEventListener('pointermove', e => {
+  if (!pixArr) return;
+  const { x, y } = relPix(e, pixArr.px.cam);
+  if (pixArr.graba) {
+    if (T - pixArr.ultimo < 0.04) return;
+    ponPunto(pixArr.px, T, x, y, pixArr.ultimo); pixArr.ultimo = T;
+  } else ponPunto(pixArr.px, T, x, y);
+});
+const soltarPix = () => {
+  if (!pixArr) return;
+  if (pixArr.graba) { play(false); VEL = 1; }
+  pixArr = null; marcarCambio('pixelados');
+};
+$('#pix-capa').addEventListener('pointerup', soltarPix);
+$('#pix-capa').addEventListener('pointercancel', soltarPix);
+$('#pix-capa').addEventListener('wheel', e => {
+  if (!modoPix || !pixSel) return;
+  e.preventDefault();
+  pixSel.r = Math.max(0.015, Math.min(0.25, pixSel.r * (e.deltaY < 0 ? 1.08 : 0.92)));
+  $('#pix-tam').value = pixSel.r; marcarCambio('pixelados');
+}, { passive: false });
 
 // ---------------------------------------------------------------- arranque
 api('/api/config').then(c => { CONFIG = c; $('#version').textContent = c.version; aplicarColor();

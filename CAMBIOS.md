@@ -1,5 +1,9 @@
 # Cambios
 
+## v1.7 · 15-dic-2026
+- 🎯 **Hit marker** en cada kill (K): una X que aparece un instante en el centro de la imagen, como en los videojuegos. 6 colores o **tu propia imagen** (PNG), en 3 tamaños. Se activa en *Exportar → Extras* y se ve también al revisar. En vertical «mira arriba + cuerpo abajo» sale en el centro de la mira.
+- 🟣 **Pixelar caras** de otros jugadores: botón *🟣 Caras* → *Nueva cara* → pincha en la cara y mantén el ratón encima mientras el vídeo va a cámara lenta (¼, ½ o normal). Para corregir: pausa y arrastra el óvalo a su sitio. Rueda del ratón = tamaño; *Supr* = quitar. Cada cara va con su cámara y sale pixelada en todos los vídeos exportados.
+
 ## v1.6 · 15-dic-2026
 - 🎯 **Solo mis disparos** (en «🔍 Detección»): ignora los disparos de otros jugadores y los ruidos de la cámara (golpes, roces). Sirve con solo la mira, solo la cámara de cuerpo o las dos: escucha sobre todo la cámara de la mira y, si hay más, descarta lo que suena igual en todas (disparos lejanos). Con 3 o más kills marcadas (K), aprende cómo suenan tus disparos.
 - 🗑 **Borrar proyectos** desde la pantalla de inicio (con aviso; los vídeos originales no se tocan).
